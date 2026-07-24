@@ -15,9 +15,12 @@ import RelevantLaws from "../components/Laws/RelevantLaws";
 import AdvisorGrid from "../components/Advisor/AdvisorGrid";
 import RecentDocuments from "../components/Dashboard/RecentDocuments";
 import PricingPlans from "../components/Plans/PricingPlans";
+import DocumentServices from "../components/Documents/DocumentServices";
 import { getLLMHealth } from "../services/api";
+import { translations } from "../utils/translations";
 
-export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
+export default function Dashboard({ onLogout, darkMode, toggleDarkMode, lang, toggleLanguage }) {
+  const t = translations[lang] || translations.en;
   const [activeSection, setActiveSection] = useState("dashboard");
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -137,6 +140,7 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
           darkMode={darkMode}
           toggleDarkMode={toggleDarkMode}
           onLogout={onLogout}
+          lang={lang}
         />
       </div>
 
@@ -144,34 +148,28 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
       <div className="flex-grow flex flex-col min-w-0">
         {/* Top Header Search & Status bar */}
         <header className="sticky top-0 bg-white/80 dark:bg-card-dark/80 backdrop-blur-md border-b border-stone-200/50 dark:border-border-dark px-6 py-4 flex items-center justify-between z-30 transition-colors duration-300">
-          <div className="flex items-center space-x-4 flex-grow max-w-xl">
+          <div className="flex items-center space-x-4">
             <button
               onClick={() => setMobileMenuOpen(true)}
               className="lg:hidden p-2 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-xl"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="relative w-full">
-              <Search className="absolute left-3.5 top-3.5 h-4.5 w-4.5 text-stone-400" />
-              <input
-                type="text"
-                placeholder="Query our Land Law RAG Assistant (e.g. upper ceiling limit, Moha, Kut rent)..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && searchQuery.trim()) {
-                    handleQuickQuestion(searchQuery);
-                    setSearchQuery("");
-                  }
-                }}
-                className="w-full pl-11 pr-4 py-3 bg-stone-50 dark:bg-stone-800/40 border border-stone-200/60 dark:border-border-dark rounded-full text-sm focus:outline-none focus:border-primary/50 text-stone-800 dark:text-white"
-              />
-            </div>
           </div>
 
           <div className="flex items-center space-x-4 relative">
+            {/* Language Switch Button */}
+            <button
+              onClick={toggleLanguage}
+              className="px-3 py-1.5 bg-stone-100 dark:bg-stone-850 border border-stone-200/40 dark:border-border-dark rounded-full text-xs font-bold text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-800 transition-colors flex items-center space-x-1"
+              title="Switch Language / भाषा परिवर्तन"
+            >
+              <span>🌐</span>
+              <span>{lang === "en" ? "नेपाली" : "English"}</span>
+            </button>
+
             {/* API Endpoint status badge */}
-            <div className="hidden sm:flex items-center space-x-1.5 px-3 py-1 bg-stone-100 dark:bg-stone-800 border border-stone-200/40 dark:border-border-dark rounded-full text-[10px] font-medium text-stone-500 dark:text-stone-400">
+            <div className="hidden sm:flex items-center space-x-1.5 px-3 py-1 bg-stone-100 dark:bg-stone-850 border border-stone-200/40 dark:border-border-dark rounded-full text-[10px] font-medium text-stone-500 dark:text-stone-400">
               <span className={`w-1.5 h-1.5 rounded-full ${llmHealth.status === "connected" ? "bg-green-500" : "bg-yellow-500"}`} />
               <span>LLM: {llmHealth.provider.toUpperCase()} ({llmHealth.status})</span>
             </div>
@@ -245,9 +243,9 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
             {/* User Avatar */}
             <div className="flex items-center space-x-2 border-l border-stone-200/50 dark:border-border-dark pl-4 h-6">
               <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs select-none">
-                DU
+                {lang === "en" ? "DU" : "यु"}
               </div>
-              <span className="hidden sm:inline text-xs font-semibold text-stone-700 dark:text-stone-300">Demo User</span>
+              <span className="hidden sm:inline text-xs font-semibold text-stone-700 dark:text-stone-300">{t.guestProfile}</span>
             </div>
           </div>
         </header>
@@ -270,13 +268,15 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
                   <div className="space-y-2 relative">
                     <div className="flex items-center space-x-2 text-xs font-semibold text-primary uppercase">
                       <Sparkles className="h-4 w-4" />
-                      <span>Welcome to MIRA</span>
+                      <span>{lang === "en" ? "Welcome to MIRA" : "महिरामा स्वागत छ"}</span>
                     </div>
                     <h2 className="text-2xl sm:text-3xl font-extrabold font-serif text-stone-900 dark:text-white">
-                      Namaste, Legal Citizen
+                      {lang === "en" ? "Namaste, Legal Citizen" : "नमस्ते, कानून सचेत नागरिक"}
                     </h2>
                     <p className="text-stone-500 dark:text-stone-400 text-sm max-w-md">
-                      Upload civic deeds, notices, or contracts to simplify them, query the Land Law RAG Assistant, or consult certified local advocates.
+                      {lang === "en" 
+                        ? "Upload civic deeds, notices, or contracts to simplify them, query the Land Law RAG Assistant, or consult certified local advocates."
+                        : "नागरिक लिखत, सूचना वा सम्झौताहरू सरलीकरण गर्न अपलोड गर्नुहोस्, भूमि कानून RAG सहायकलाई सोध्नुहोस्, वा प्रमाणित कानूनी सल्लाहकारहरूसँग परामर्श गर्नुहोस्।"}
                     </p>
                   </div>
 
@@ -287,14 +287,14 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
                       className="px-5 py-3 bg-primary hover:bg-primary-hover text-white text-xs font-bold rounded-2xl shadow-md transition-all duration-200 flex items-center space-x-2"
                     >
                       <UploadCloud className="h-4 w-4" />
-                      <span>Upload PDF</span>
+                      <span>{lang === "en" ? "Upload PDF" : "कागजात अपलोड गर्नुहोस्"}</span>
                     </button>
                     <button
                       onClick={() => handleNavigate("chat")}
                       className="px-5 py-3 bg-accent hover:bg-accent-hover text-white text-xs font-bold rounded-2xl shadow-md transition-all duration-200 flex items-center space-x-2"
                     >
                       <MessageSquare className="h-4 w-4" />
-                      <span>Ask AI Assistant</span>
+                      <span>{lang === "en" ? "Ask AI Assistant" : "AI सहायकसँग सोध्नुहोस्"}</span>
                     </button>
                   </div>
                 </div>
@@ -306,7 +306,7 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
                       <UploadCloud className="h-5 w-5" />
                     </div>
                     <div>
-                      <div className="text-xs text-stone-400">Scanned Deeds</div>
+                      <div className="text-xs text-stone-400">{lang === "en" ? "Scanned Deeds" : "स्क्यान गरिएका कागजातहरू"}</div>
                       <div className="text-lg font-bold text-stone-900 dark:text-white">{uploadedFiles.length}</div>
                     </div>
                   </div>
@@ -315,8 +315,8 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
                       <MessageSquare className="h-5 w-5" />
                     </div>
                     <div>
-                      <div className="text-xs text-stone-400">RAG Chat System</div>
-                      <div className="text-lg font-bold text-stone-900 dark:text-white">Active</div>
+                      <div className="text-xs text-stone-400">{lang === "en" ? "RAG Chat System" : "RAG च्याट प्रणाली"}</div>
+                      <div className="text-lg font-bold text-stone-900 dark:text-white">{lang === "en" ? "Active" : "सक्रिय"}</div>
                     </div>
                   </div>
                   <div className="bg-white dark:bg-card-dark p-5 rounded-2xl border border-stone-200/50 dark:border-border-dark flex items-center space-x-4">
@@ -324,8 +324,8 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
                       <ShieldCheck className="h-5 w-5" />
                     </div>
                     <div>
-                      <div className="text-xs text-stone-400">Connection</div>
-                      <div className="text-lg font-bold text-stone-900 dark:text-white">Secure</div>
+                      <div className="text-xs text-stone-400">{t.statConnection}</div>
+                      <div className="text-lg font-bold text-stone-900 dark:text-white">{t.statSecure}</div>
                     </div>
                   </div>
                   <div className="bg-white dark:bg-card-dark p-5 rounded-2xl border border-stone-200/50 dark:border-border-dark flex items-center space-x-4">
@@ -333,8 +333,8 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
                       <HeartHandshake className="h-5 w-5" />
                     </div>
                     <div>
-                      <div className="text-xs text-stone-400">Marketplace</div>
-                      <div className="text-lg font-bold text-stone-900 dark:text-white">10 Advisors</div>
+                      <div className="text-xs text-stone-400">{t.statMarketplace}</div>
+                      <div className="text-lg font-bold text-stone-900 dark:text-white">{t.statAdvisorsCount}</div>
                     </div>
                   </div>
                 </div>
@@ -352,7 +352,7 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.2 }}
               >
-                <ChatInterface onNewAnalysis={handleUploadSuccess} />
+                <ChatInterface lang={lang} />
               </motion.div>
             )}
 
@@ -365,7 +365,7 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
                 transition={{ duration: 0.2 }}
                 className="space-y-8"
               >
-                <UploadBox onUploadSuccess={handleUploadSuccess} />
+                <UploadBox onUploadSuccess={handleUploadSuccess} lang={lang} />
 
                 {(currentOcrText || currentSummary) && (
                   <div className="space-y-8 animate-fade-in">
@@ -386,7 +386,7 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.2 }}
               >
-                <AdvisorGrid />
+                <AdvisorGrid lang={lang} />
               </motion.div>
             )}
 
@@ -410,7 +410,19 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.2 }}
               >
-                <PricingPlans />
+                <PricingPlans lang={lang} />
+              </motion.div>
+            )}
+
+            {activeSection === "documents" && (
+              <motion.div
+                key="documents-view"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.2 }}
+              >
+                <DocumentServices lang={lang} />
               </motion.div>
             )}
           </AnimatePresence>
@@ -458,6 +470,7 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode }) {
                 darkMode={darkMode}
                 toggleDarkMode={toggleDarkMode}
                 onLogout={onLogout}
+                lang={lang}
               />
             </motion.div>
           </div>

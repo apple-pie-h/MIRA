@@ -291,11 +291,6 @@ class RAGService:
             logger.error("Groq API call failed")
             logger.error(traceback.format_exc())
             logger.warning("Using fallback synthesizer.")
-            logger.info("Provider: Groq")
-            logger.info(f"Model: {self.llm_service.model}")
-            logger.info("Latency: 0ms")
-            logger.info("HTTP Status: 500")
-            logger.info("Fallback: Yes")
             
             debug_info = {
                 "groq_used": False,
@@ -316,7 +311,17 @@ class RAGService:
         # If the generated answer indicates the query is unrelated, clear citations
         final_citations = citations
         final_contexts = contexts
-        if "does not directly relate" in answer or "general statement" in answer:
+        
+        q_lower = query.lower()
+        is_related = any(w in q_lower for w in ["ceiling", "limit", "rent", "kut", "tenant", "tenancy", "dispute", "guthi", "lalpurja", "malpot", "land", "reform", "deed", "ownership", "prop", "inherit", "share", "survey"])
+        
+        if (
+            not is_related or
+            "does not directly relate" in answer or
+            "general statement" in answer or
+            "outside my area of expertise" in answer or
+            "specialize in Nepal's land laws" in answer
+        ):
             final_citations = []
             final_contexts = []
 

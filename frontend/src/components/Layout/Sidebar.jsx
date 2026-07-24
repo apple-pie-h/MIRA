@@ -1,15 +1,18 @@
 import React from "react";
-import { LayoutDashboard, MessageSquare, UploadCloud, FileSearch, Users, History, Settings, LogOut, Moon, Sun, CreditCard } from "lucide-react";
+import { LayoutDashboard, MessageSquare, UploadCloud, FileSearch, Users, History, Settings, LogOut, Moon, Sun, CreditCard, FileText } from "lucide-react";
 import Logo from "../Common/Logo";
+import { translations } from "../../utils/translations";
 
-export default function Sidebar({ activeSection, onNavigate, darkMode, toggleDarkMode, onLogout }) {
+export default function Sidebar({ activeSection, onNavigate, darkMode, toggleDarkMode, onLogout, lang = "en" }) {
+  const t = translations[lang] || translations.en;
+  
   const menuItems = [
-    { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { id: "upload", label: "Upload & OCR", icon: UploadCloud },
-    { id: "chat", label: "AI Chat", icon: MessageSquare },
-    { id: "advisors", label: "Legal Advisors", icon: Users },
-    { id: "history", label: "Recent Documents", icon: History },
-    { id: "plans", label: "MIRA Plans", icon: CreditCard },
+    { id: "dashboard", label: t.dashboard, icon: LayoutDashboard },
+    { id: "upload", label: t.upload, icon: UploadCloud },
+    { id: "chat", label: t.chat, icon: MessageSquare },
+    { id: "advisors", label: t.advisors, icon: Users },
+    { id: "plans", label: t.plans, icon: CreditCard },
+    { id: "documents", label: t.documents, icon: FileText },
   ];
 
   return (
@@ -54,7 +57,7 @@ export default function Sidebar({ activeSection, onNavigate, darkMode, toggleDar
         >
           <div className="flex items-center space-x-3">
             {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            <span>{darkMode ? "Light Mode" : "Dark Mode"}</span>
+            <span>{darkMode ? t.lightMode : t.darkMode}</span>
           </div>
           <div className={`w-8 h-4 rounded-full p-0.5 transition-colors ${darkMode ? "bg-primary" : "bg-stone-200"}`}>
             <div className={`w-3 h-3 rounded-full bg-white transition-transform ${darkMode ? "translate-x-4" : ""}`} />
@@ -63,10 +66,10 @@ export default function Sidebar({ activeSection, onNavigate, darkMode, toggleDar
 
         <button
           onClick={onLogout}
-          className="w-full flex items-center space-x-3 px-4 py-3 rounded-2xl text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
+          className="w-full flex items-center space-x-3 px-4 py-3 rounded-2xl text-sm font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
         >
-          <LogOut className="h-5 w-5 flex-shrink-0" />
-          <span>Exit App</span>
+          <LogOut className="h-5 w-5" />
+          <span>{t.logout}</span>
         </button>
       </div>
     </aside>

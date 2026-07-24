@@ -263,7 +263,12 @@ async def ask_question(
     
     final_citations = citations
     final_results = results
-    if "does not directly relate" in answer or "general statement" in answer:
+    if (
+        "does not directly relate" in answer or 
+        "general statement" in answer or
+        "outside my area of expertise" in answer or
+        "specialize in Nepal's land laws" in answer
+    ):
         final_citations = []
         final_results = []
 

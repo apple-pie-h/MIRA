@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from "react";
 import { Users, Star, MapPin, Languages, Check, Phone, Mail, Clock, ShieldAlert, X, DollarSign } from "lucide-react";
 import { getAdvisors } from "../../services/api";
+import { translations } from "../../utils/translations";
 
-export default function AdvisorGrid() {
+export default function AdvisorGrid({ lang = "en" }) {
   const [advisors, setAdvisors] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedAdvisor, setSelectedAdvisor] = useState(null);
+
+  const t = translations[lang] || translations.en;
 
   // Filters state
   const [district, setDistrict] = useState("");
@@ -48,8 +51,8 @@ export default function AdvisorGrid() {
             <Users className="h-5 w-5" />
           </div>
           <div>
-            <h3 className="font-bold text-stone-900 dark:text-white font-serif">Legal Advisor Marketplace</h3>
-            <p className="text-xs text-stone-500 dark:text-stone-400">Consult advocates specializing in Nepal Land reforms</p>
+            <h3 className="font-bold text-stone-900 dark:text-white font-serif">{t.advisorsTitle}</h3>
+            <p className="text-xs text-stone-500 dark:text-stone-400">{t.advisorsDesc}</p>
           </div>
         </div>
       </div>
@@ -58,9 +61,13 @@ export default function AdvisorGrid() {
       <div className="p-4 bg-amber-50/60 dark:bg-amber-950/15 border border-amber-200/55 dark:border-amber-900/30 rounded-2xl flex items-start space-x-3 text-xs text-amber-800 dark:text-amber-400 leading-relaxed font-sans">
         <ShieldAlert className="h-5 w-5 text-amber-600 dark:text-amber-500 flex-shrink-0 mt-0.5" />
         <div>
-          <span className="font-bold uppercase tracking-wider block text-[10px] mb-0.5">Paid Professional Consultation</span>
+          <span className="font-bold uppercase tracking-wider block text-[10px] mb-0.5">
+            {lang === "en" ? "Paid Professional Consultation" : "सशुल्क पेशेवर परामर्श"}
+          </span>
           <span>
-            Consultation with legal advisors is a premium service and may involve additional fees set directly by the advocate. MIRA acts solely as a directory listing and does not charge or handle appointment bookings.
+            {lang === "en" 
+              ? "Consultation with legal advisors is a premium service and may involve additional fees set directly by the advocate. MIRA acts solely as a directory listing and does not charge or handle appointment bookings."
+              : "कानूनी सल्लाहकारहरूसँगको परामर्श एक प्रिमियम सेवा हो र यसमा अधिवक्ताद्वारा प्रत्यक्ष रूपमा तोकिएको अतिरिक्त शुल्क लाग्न सक्छ। महिरा (MIRA) ले केवल निर्देशिका सूचीकरणको रूपमा काम गर्दछ र कुनै पनि शुल्क वा भेटघाट बुकिङहरू ह्यान्डल गर्दैन।"}
           </span>
         </div>
       </div>
@@ -73,7 +80,7 @@ export default function AdvisorGrid() {
           onChange={(e) => setDistrict(e.target.value)}
           className="px-4 py-2.5 bg-stone-50 dark:bg-stone-800/40 border border-stone-200/60 dark:border-border-dark rounded-xl text-xs focus:outline-none focus:border-primary/50 text-stone-700 dark:text-stone-300"
         >
-          <option value="">All Districts</option>
+          <option value="">{t.filterDistrict}</option>
           {districts.map((d) => (
             <option key={d} value={d}>{d}</option>
           ))}
@@ -85,7 +92,7 @@ export default function AdvisorGrid() {
           onChange={(e) => setLanguage(e.target.value)}
           className="px-4 py-2.5 bg-stone-50 dark:bg-stone-800/40 border border-stone-200/60 dark:border-border-dark rounded-xl text-xs focus:outline-none focus:border-primary/50 text-stone-700 dark:text-stone-300"
         >
-          <option value="">All Languages</option>
+          <option value="">{t.filterLanguage}</option>
           {languages.map((l) => (
             <option key={l} value={l}>{l}</option>
           ))}
@@ -96,7 +103,7 @@ export default function AdvisorGrid() {
           type="text"
           value={specialization}
           onChange={(e) => setSpecialization(e.target.value)}
-          placeholder="Search specialization..."
+          placeholder={lang === "en" ? "Search specialization..." : "विशेषज्ञता खोजी गर्नुहोस्..."}
           className="px-4 py-2.5 bg-stone-50 dark:bg-stone-800/40 border border-stone-200/60 dark:border-border-dark rounded-xl text-xs focus:outline-none focus:border-primary/50 text-stone-700 dark:text-stone-300"
         />
 
@@ -106,16 +113,18 @@ export default function AdvisorGrid() {
           onChange={(e) => setMode(e.target.value)}
           className="px-4 py-2.5 bg-stone-50 dark:bg-stone-800/40 border border-stone-200/60 dark:border-border-dark rounded-xl text-xs focus:outline-none focus:border-primary/50 text-stone-700 dark:text-stone-300"
         >
-          <option value="">All Modes</option>
+          <option value="">{t.filterMode}</option>
           {modes.map((m) => (
-            <option key={m} value={m}>{m}</option>
+            <option key={m} value={m}>{m === "Online" ? t.consultOnline : t.consultInPerson}</option>
           ))}
         </select>
       </div>
 
       {/* Grid List */}
       {loading ? (
-        <div className="py-12 text-center text-sm text-stone-500">Loading advocates...</div>
+        <div className="py-12 text-center text-sm text-stone-500">
+          {lang === "en" ? "Loading advocates..." : "सल्लाहकारहरू खोज्दै..."}
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {advisors.map((adv) => (
@@ -140,7 +149,7 @@ export default function AdvisorGrid() {
                 {/* Paid Service Badge */}
                 <div className="flex items-center space-x-1 px-2.5 py-1 bg-amber-50 dark:bg-amber-950/20 text-[10px] font-bold text-amber-700 dark:text-amber-500 rounded-full w-fit">
                   <DollarSign className="h-3 w-3" />
-                  <span>Paid Service • Professional Consultation</span>
+                  <span>{lang === "en" ? "Paid Service • Professional Consultation" : "सशुल्क सेवा • पेशेवर परामर्श"}</span>
                 </div>
 
                 <p className="text-xs text-stone-600 dark:text-stone-400 line-clamp-3 leading-relaxed">
@@ -169,14 +178,14 @@ export default function AdvisorGrid() {
                   onClick={() => setSelectedAdvisor(adv)}
                   className="w-full py-2 bg-primary/10 hover:bg-primary text-primary hover:text-white font-semibold text-xs rounded-xl transition-all duration-200"
                 >
-                  View Profile
+                  {lang === "en" ? "View Profile" : "प्रोफाइल हेर्नुहोस्"}
                 </button>
               </div>
             </div>
           ))}
           {advisors.length === 0 && (
             <div className="col-span-full py-12 text-center text-sm text-stone-400">
-              No advisors match the search filter.
+              {lang === "en" ? "No advisors match the search filter." : "खोजिएको फिल्टरसँग मिल्ने कुनै सल्लाहकारहरू फेला परेनन्।"}
             </div>
           )}
         </div>
@@ -204,7 +213,7 @@ export default function AdvisorGrid() {
                 <div className="flex items-center space-x-1.5 text-xs text-stone-500 dark:text-stone-400">
                   <Star className="h-3.5 w-3.5 text-yellow-500 fill-current" />
                   <span className="font-bold text-stone-800 dark:text-white">{selectedAdvisor.rating.toFixed(1)}</span>
-                  <span>({selectedAdvisor.experience_years} years experience)</span>
+                  <span>({selectedAdvisor.experience_years} {lang === "en" ? "years experience" : "वर्षको अनुभव"})</span>
                 </div>
               </div>
             </div>
@@ -212,12 +221,14 @@ export default function AdvisorGrid() {
             {/* Paid service warning banner */}
             <div className="flex items-center space-x-1 px-3 py-1 bg-amber-50 dark:bg-amber-950/20 text-xs font-bold text-amber-700 dark:text-amber-500 rounded-xl w-fit">
               <DollarSign className="h-4.5 w-4.5" />
-              <span>Paid Service • Professional Consultation</span>
+              <span>{lang === "en" ? "Paid Service • Professional Consultation" : "सशुल्क सेवा • पेशेवर परामर्श"}</span>
             </div>
 
             {/* Bio info */}
             <div className="space-y-2">
-              <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Advocate Biography</span>
+              <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+                {lang === "en" ? "Advocate Biography" : "अधिवक्ताको जीवनी"}
+              </span>
               <p className="text-xs text-stone-600 dark:text-stone-300 leading-relaxed bg-stone-50/50 dark:bg-stone-800/20 p-4 rounded-xl border border-stone-100/50 dark:border-border-dark">
                 {selectedAdvisor.bio}
               </p>
@@ -230,7 +241,7 @@ export default function AdvisorGrid() {
                   <Phone className="h-4 w-4 text-primary" />
                 </div>
                 <div>
-                  <div className="text-[10px] text-stone-400 uppercase font-semibold">Phone</div>
+                  <div className="text-[10px] text-stone-400 uppercase font-semibold">{lang === "en" ? "Phone" : "फोन"}</div>
                   <div>{selectedAdvisor.phone}</div>
                 </div>
               </div>
@@ -239,7 +250,7 @@ export default function AdvisorGrid() {
                   <Mail className="h-4 w-4 text-primary" />
                 </div>
                 <div>
-                  <div className="text-[10px] text-stone-400 uppercase font-semibold">Email</div>
+                  <div className="text-[10px] text-stone-400 uppercase font-semibold">{lang === "en" ? "Email" : "इमेल"}</div>
                   <div className="break-all">{selectedAdvisor.email}</div>
                 </div>
               </div>
@@ -248,7 +259,7 @@ export default function AdvisorGrid() {
                   <Clock className="h-4 w-4 text-primary" />
                 </div>
                 <div>
-                  <div className="text-[10px] text-stone-400 uppercase font-semibold">Availability</div>
+                  <div className="text-[10px] text-stone-400 uppercase font-semibold">{lang === "en" ? "Availability" : "उपलब्धता"}</div>
                   <div>{selectedAdvisor.availability}</div>
                 </div>
               </div>
@@ -257,8 +268,8 @@ export default function AdvisorGrid() {
                   <Users className="h-4 w-4 text-primary" />
                 </div>
                 <div>
-                  <div className="text-[10px] text-stone-400 uppercase font-semibold">Consultation Mode</div>
-                  <div>{selectedAdvisor.consultation_mode.join(", ")}</div>
+                  <div className="text-[10px] text-stone-400 uppercase font-semibold">{lang === "en" ? "Consultation Mode" : "परामर्श विधि"}</div>
+                  <div>{selectedAdvisor.consultation_mode.map(m => m === "Online" ? t.consultOnline : t.consultInPerson).join(", ")}</div>
                 </div>
               </div>
             </div>
@@ -267,7 +278,11 @@ export default function AdvisorGrid() {
             <div className="p-3.5 bg-stone-100 dark:bg-stone-800 border border-stone-200/50 dark:border-border-dark rounded-xl flex items-start space-x-2 text-[10px] text-stone-500 dark:text-stone-400">
               <ShieldAlert className="h-4.5 w-4.5 text-stone-600 dark:text-stone-550 flex-shrink-0" />
               <span>
-                Disclaimer: MIRA does not replace lawyers, courts, or licensed legal professionals. It provides AI-assisted legal education and procedural guidance grounded in Nepal's laws. While we strive for accuracy, users should consult qualified legal professionals for complex, high-risk, or legally binding matters.
+                {lang === "en" ? (
+                  "Disclaimer: MIRA does not replace lawyers, courts, or licensed legal professionals. It provides AI-assisted legal education and procedural guidance grounded in Nepal's laws. While we strive for accuracy, users should consult qualified legal professionals for complex, high-risk, or legally binding matters."
+                ) : (
+                  "अस्वीकरण: महिरा (MIRA) ले वकील, अदालत वा इजाजतपत्र प्राप्त कानूनी पेशेवरहरूलाई प्रतिस्थापन गर्दैन। यसले नेपालको कानूनमा आधारित AI-सहायता प्राप्त कानूनी शिक्षा र प्रक्रियागत मार्गदर्शन प्रदान गर्दछ। यद्यपि हामी शुद्धताको लागि प्रयास गर्छौं, प्रयोगकर्ताहरूले जटिल, उच्च-जोखिम, वा कानूनी रूपमा बाध्यकारी मामिलाहरूको लागि योग्य कानूनी पेशेवरहरूसँग परामर्श गर्नुपर्छ।"
+                )}
               </span>
             </div>
           </div>

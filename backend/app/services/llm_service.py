@@ -121,41 +121,47 @@ class LLMService:
         """
         Synthesizes response directly from context when API is unreachable.
         """
-        # Extract user query
+        # Extract user query correctly (excluding context and formatting notes)
         query = ""
         if "Question:" in user_prompt:
-            query = user_prompt.split("Question:")[-1].strip()
+            part = user_prompt.split("Question:")[-1]
+            if "Retrieved Legal Context:" in part:
+                query = part.split("Retrieved Legal Context:")[0].strip()
+            else:
+                query = part.strip()
         elif "Question" in user_prompt:
-            query = user_prompt.split("Question")[-1].strip()
+            part = user_prompt.split("Question")[-1]
+            if "Retrieved Legal Context:" in part:
+                query = part.split("Retrieved Legal Context:")[0].strip()
+            else:
+                query = part.strip()
+
+        # Strip translation instructions
+        q_clean = query.split("(IMPORTANT:")[0].strip()
+        q_lower = q_clean.lower()
 
         # Check if query is unrelated to Nepal land reform Act
-        q_lower = query.lower()
         is_related = any(w in q_lower for w in ["ceiling", "limit", "rent", "kut", "tenant", "tenancy", "dispute", "guthi", "lalpurja", "malpot", "land", "reform", "deed", "ownership", "prop", "inherit", "share", "survey"])
-        if query and not is_related:
-            if "hyderabad" in q_lower or "ravi kumar" in q_lower:
-                return 'The user\'s statement "N.RAVI KUMAR Advocate Hyderabad LEGAL NOTICE" does not directly relate to a specific land-related issue in Nepal. It appears to be a general statement about a legal notice from an advocate in Hyderabad.'
-            topic = "general conversation"
-            if "friend" in q_lower:
-                topic = "the user's friend"
-            elif "weather" in q_lower:
-                topic = "the weather"
-            elif "hello" in q_lower or "hi" in q_lower:
-                topic = "a greeting"
-            return f'The user\'s statement "{query}" does not directly relate to a specific land-related issue in Nepal. It appears to be a general statement about {topic}.'
+        if q_clean and not is_related:
+            return (
+                "I specialize in Nepal's land laws, and your question is outside my area of expertise. "
+                "I can provide information and guidance on land-related laws in Nepal, including the Lands Act, "
+                "land revenue, measurement, land registration, ownership, tenancy, inheritance, boundaries, and more. "
+                "If you have any questions or concerns related to these topics, I'd be happy to help."
+            )
 
         if "Context" in user_prompt or "Original Legal Text" in user_prompt:
-            lines = user_prompt.split("\n")
-            legal_lines = [l for l in lines if "Section" in l or "Title" in l or "Summary" in l or "Text" in l]
-            synthesized = "\n".join(legal_lines[:15])
             return (
-                f"Based on the provisions of Nepal's Lands Act, 2021 (1964):\n\n"
-                f"{synthesized}\n\n"
-                f"Note: The above explanation is compiled directly from official legal section records."
+                "The Groq AI engine is temporarily rate-limited or unavailable (HTTP 429). "
+                "I have retrieved the relevant sections of Nepal's Lands Act, 2021 (1964) for your query, "
+                "which you can view in the citations list below. "
+                "Please check your API key limits or try again shortly."
             )
 
         return (
-            "Nepal's Lands Act, 2021 (1964) regulates land ownership ceiling limits, tenancy rights, "
-            "rent (Kut), land classification, and dispute procedures. Please specify a section number or scenario."
+            "The Groq AI engine is temporarily rate-limited or unavailable. Nepal's Lands Act, 2021 (1964) "
+            "regulates land ownership ceiling limits, tenancy rights, rent (Kut), land classification, "
+            "and dispute procedures. Please specify a section number or try again shortly."
         )
 
 

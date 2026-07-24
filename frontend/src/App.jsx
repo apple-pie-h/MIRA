@@ -5,6 +5,7 @@ import Dashboard from "./pages/Dashboard";
 function App() {
   const [currentView, setCurrentView] = useState("landing");
   const [darkMode, setDarkMode] = useState(false);
+  const [lang, setLang] = useState("en");
 
   // Initialize theme on mount
   useEffect(() => {
@@ -42,6 +43,10 @@ function App() {
     }
   };
 
+  const toggleLanguage = () => {
+    setLang(lang === "en" ? "ne" : "en");
+  };
+
   return (
     <>
       {currentView === "landing" ? (
@@ -49,12 +54,16 @@ function App() {
           onTryNow={handleTryNow}
           darkMode={darkMode}
           toggleDarkMode={toggleDarkMode}
+          lang={lang}
+          toggleLanguage={toggleLanguage}
         />
       ) : (
         <Dashboard
           onLogout={handleLogout}
           darkMode={darkMode}
           toggleDarkMode={toggleDarkMode}
+          lang={lang}
+          toggleLanguage={toggleLanguage}
         />
       )}
     </>

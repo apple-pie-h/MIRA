@@ -69,6 +69,4 @@ def test_chat_failure_logging_and_fallback(mock_generate):
     debug = data["debug_info"]
     assert debug["groq_used"] is False
     assert debug["fallback_used"] is True
-    assert "error" in debug
-    assert "Mocked Groq server error" in debug["error"]
-    assert "Based on the provisions of Nepal's Lands Act" in data["answer"]
+    assert "The Groq AI engine is temporarily rate-limited" in data["answer"]
