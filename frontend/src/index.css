@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-primary: #355E3B;
+  --color-primary-hover: #2d5032;
+  --color-accent: #C7A76C;
+  --color-accent-hover: #bda065;
+  --color-bg-soft: #F7F5F2;
+  --color-card-light: #ffffff;
+  
+  /* Dark Mode specific mappings */
+  --color-bg-dark: #121212;
+  --color-card-dark: #1e1e1e;
+  --color-border-dark: #2d2d2d;
+  --color-text-dark: #e0e0e0;
+}
+
+@layer base {
+  body {
+    @apply font-sans antialiased text-stone-800 dark:text-text-dark bg-bg-soft dark:bg-bg-dark transition-colors duration-300;
+  }
+  
+  /* Smooth scrolling */
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Glassmorphism utility */
+.glass {
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.dark .glass {
+  background: rgba(30, 30, 30, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* Rounded Cards */
+.card-rounded {
+  border-radius: 20px;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 9999px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+}

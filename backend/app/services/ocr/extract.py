@@ -27,15 +27,194 @@ except ImportError:
     HAS_PYMUPDF = False
 
 
-def _configure_tesseract_cmd() -> None:
-    """Configures the Tesseract executable path if provided via environment or settings."""
-    tesseract_path = settings.TESSERACT_PATH or os.getenv("TESSERACT_PATH")
-    if tesseract_path:
-        pytesseract.pytesseract.tesseract_cmd = tesseract_path
-        logger.debug(f"Configured custom Tesseract binary path: {tesseract_path}")
+import shutil
+import platform
 
+class OCRAvailabilityException(HTTPException):
+    """Exception raised when Tesseract OCR is unavailable or not found."""
+    def __init__(
+        self,
+        reason: str = "Tesseract executable not found",
+        solution: str = "Install Tesseract OCR or configure TESSERACT_PATH",
+        searched_locations: Optional[List[str]] = None,
+        status_code: int = 500
+    ):
+        super().__init__(status_code=status_code, detail=reason)
+        self.reason = reason
+        self.solution = solution
+        self.searched_locations = searched_locations or []
 
-_configure_tesseract_cmd()
+# Global variables indicating detection status
+_tesseract_available: bool = False
+_tesseract_version: Optional[str] = None
+_tesseract_resolved_path: Optional[str] = None
+_searched_locations: List[str] = []
+
+def ensure_tesseract_path_in_env() -> None:
+    """If .env does not contain TESSERACT_PATH, generate it automatically with comments."""
+    env_paths = [
+        os.path.abspath(".env"),
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env")),
+    ]
+    for env_path in env_paths:
+        if os.path.exists(env_path):
+            try:
+                with open(env_path, "r", encoding="utf-8") as f:
+                    content = f.read()
+                if "TESSERACT_PATH" not in content:
+                    logger.info("TESSERACT_PATH not found in .env. Automatically generating it with comments.")
+                    with open(env_path, "a", encoding="utf-8") as f:
+                        f.write(
+                            "\n# TESSERACT_PATH configuration (Auto-generated)\n"
+                            "# Uncomment and edit if Tesseract is not in your system PATH\n"
+                            "# TESSERACT_PATH=/usr/bin/tesseract\n"
+                        )
+                    break
+            except Exception as e:
+                logger.warning(f"Failed to auto-update .env with TESSERACT_PATH at {env_path}: {e}")
+
+def get_tesseract_path() -> Optional[str]:
+    """
+    Resolves the path to the Tesseract executable using settings/env, system path, or default fallbacks.
+    Also tracks all locations searched for debug/exception diagnostics.
+    """
+    global _searched_locations
+    _searched_locations = []
+
+    # Step 1: Read TESSERACT_PATH from settings / env
+    logger.info("Reading TESSERACT_PATH...")
+    path = settings.TESSERACT_PATH or os.getenv("TESSERACT_PATH")
+    if path:
+        _searched_locations.append(f"Environment/Settings (TESSERACT_PATH): {path}")
+        if os.path.isfile(path):
+            return path
+        else:
+            logger.warning(f"Configured TESSERACT_PATH does not exist: {path}")
+    else:
+        _searched_locations.append("Environment/Settings (TESSERACT_PATH): (not configured)")
+
+    # Step 2: Search PATH
+    logger.info("Searching PATH...")
+    detected_path = shutil.which("tesseract")
+    if detected_path:
+        _searched_locations.append(f"System PATH (shutil.which): {detected_path}")
+        if os.path.isfile(detected_path):
+            return detected_path
+    else:
+        _searched_locations.append("System PATH (shutil.which): (not found on system PATH)")
+
+    # Step 3: Search common installation paths
+    logger.info("Searching common installation paths...")
+    common_paths = [
+        # Linux
+        "/usr/bin/tesseract",
+        "/usr/local/bin/tesseract",
+        # Windows
+        r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+        r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+        # macOS
+        "/opt/homebrew/bin/tesseract",
+        "/usr/local/bin/tesseract",
+    ]
+    for p in common_paths:
+        _searched_locations.append(f"Common Path Check: {p}")
+        if os.path.exists(p) and os.path.isfile(p):
+            return p
+
+    return None
+
+def get_expected_tesseract_path() -> str:
+    """Returns platform-specific default path for warning logs."""
+    path = settings.TESSERACT_PATH or os.getenv("TESSERACT_PATH")
+    if path:
+        return path
+    
+    system = platform.system().lower()
+    if "windows" in system:
+        return r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+    elif "darwin" in system:
+        if os.path.exists("/opt/homebrew/bin/tesseract"):
+            return "/opt/homebrew/bin/tesseract"
+        return "/usr/local/bin/tesseract"
+    else:
+        return "/usr/bin/tesseract"
+
+def configure_and_verify_tesseract() -> tuple[bool, Optional[str], Optional[str]]:
+    """
+    Configures pytesseract.pytesseract.tesseract_cmd and retrieves version.
+    Returns:
+        tuple: (is_detected: bool, path: Optional[str], version: Optional[str])
+    """
+    global _tesseract_available, _tesseract_resolved_path, _tesseract_version
+
+    ensure_tesseract_path_in_env()
+
+    path = get_tesseract_path()
+    _tesseract_resolved_path = path
+
+    if not path:
+        logger.warning("Tesseract not installed.")
+        _tesseract_available = False
+        _tesseract_version = None
+        return False, None, None
+
+    pytesseract.pytesseract.tesseract_cmd = path
+    logger.info(f"Found executable at: {path}")
+
+    try:
+        if not os.path.isfile(path):
+            raise FileNotFoundError(f"Path is not a file: {path}")
+        version = pytesseract.get_tesseract_version()
+        _tesseract_version = str(version).strip()
+        _tesseract_available = True
+        logger.info(f"Version {_tesseract_version}")
+        return True, path, _tesseract_version
+    except Exception as e:
+        logger.warning(f"Error checking Tesseract version at {path}: {e}")
+        _tesseract_available = False
+        _tesseract_version = None
+        return False, path, None
+
+def verify_ocr_installation() -> Dict[str, Any]:
+    """Generates diagnostics for the Tesseract OCR installation."""
+    logger.info("Running diagnostics: verify_ocr_installation()...")
+    path = get_tesseract_path()
+    if not path:
+        logger.warning("Diagnostics: Tesseract not found on system.")
+        return {
+            "installed": False,
+            "reason": "Executable not found"
+        }
+    
+    if not os.path.isfile(path):
+        logger.warning(f"Diagnostics: Resolved path is not a file: {path}")
+        return {
+            "installed": False,
+            "reason": f"Path is not a file: {path}"
+        }
+
+    orig_cmd = pytesseract.pytesseract.tesseract_cmd
+    pytesseract.pytesseract.tesseract_cmd = path
+    try:
+        version = pytesseract.get_tesseract_version()
+        version_str = str(version).strip()
+        logger.info(f"Diagnostics: Tesseract is verified at {path} (version {version_str})")
+        return {
+            "installed": True,
+            "version": version_str,
+            "path": path
+        }
+    except Exception as e:
+        logger.warning(f"Diagnostics: Failed to get Tesseract version at {path}: {e}")
+        return {
+            "installed": False,
+            "reason": f"Failed to run Tesseract version command: {e}"
+        }
+    finally:
+        pytesseract.pytesseract.tesseract_cmd = orig_cmd
+
+# Run verification on import
+configure_and_verify_tesseract()
 
 SUPPORTED_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tiff", ".bmp", ".webp"}
 SUPPORTED_EXTENSIONS = SUPPORTED_IMAGE_EXTENSIONS | {".pdf"}
@@ -49,6 +228,15 @@ class OCRExtractor:
     def __init__(self, tesseract_cmd: Optional[str] = None):
         if tesseract_cmd:
             pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
+            global _tesseract_available, _tesseract_resolved_path, _tesseract_version
+            try:
+                version = pytesseract.get_tesseract_version()
+                _tesseract_version = str(version).strip()
+                _tesseract_resolved_path = tesseract_cmd
+                _tesseract_available = True
+            except Exception as e:
+                logger.warning(f"Error checking Tesseract version for custom path {tesseract_cmd}: {e}")
+                _tesseract_available = False
 
     def extract_from_image(self, image: Image.Image) -> str:
         """
@@ -60,14 +248,24 @@ class OCRExtractor:
         Returns:
             str: Extracted text string.
         """
+        if not _tesseract_available:
+            raise OCRAvailabilityException(
+                reason="Tesseract executable not found",
+                solution="Install Tesseract OCR or configure TESSERACT_PATH",
+                searched_locations=_searched_locations,
+                status_code=500
+            )
+
         try:
             preprocessed_img = preprocess_image(image)
             text = pytesseract.image_to_string(preprocessed_img)
             return text.strip()
         except pytesseract.TesseractNotFoundError:
-            raise HTTPException(
-                status_code=500,
-                detail="Tesseract OCR executable was not found. Please install Tesseract-OCR or set TESSERACT_PATH."
+            raise OCRAvailabilityException(
+                reason="Tesseract executable not found",
+                solution="Install Tesseract OCR or configure TESSERACT_PATH",
+                searched_locations=_searched_locations,
+                status_code=500
             )
         except Exception as e:
             logger.error(f"Image OCR execution error: {e}")

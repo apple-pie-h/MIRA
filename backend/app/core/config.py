@@ -29,10 +29,10 @@ class Settings(BaseSettings):
     QDRANT_PATH: Optional[str] = "./qdrant_db"
 
     # LLM configuration
-    LLM_PROVIDER: str = "gemini"
-    GEMINI_API_KEY: Optional[str] = None
+    LLM_PROVIDER: str = "groq"
+    GROQ_API_KEY: Optional[str] = None
     OPENAI_API_KEY: Optional[str] = None
-    LLM_MODEL: str = "gemini-1.5-flash"
+    GROQ_MODEL: str = "llama-3.3-70b-versatile"
 
     # Embedding configuration
     EMBEDDING_MODEL_NAME: str = "BAAI/bge-small-en-v1.5"

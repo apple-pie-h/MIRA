@@ -32,3 +32,17 @@ class ChatResponse(BaseModel):
     answer: str
     citations: List[CitationDetail]
     context_used: List[Dict[str, Any]]
+    debug_info: Optional[Dict[str, Any]] = None
+
+
+class AskRequest(BaseModel):
+    query: str = Field(..., min_length=1, description="User question or legal prompt")
+    history: Optional[List[Dict[str, Any]]] = Field(default=[], description="Previous conversation history")
+
+
+class AskResponse(BaseModel):
+    query: str
+    answer: str
+    citations: List[CitationDetail]
+    context_used: List[Dict[str, Any]]
+    debug_info: Optional[Dict[str, Any]] = None
