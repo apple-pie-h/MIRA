@@ -1,0 +1,26 @@
+"""
+Legal RAG Chat API Routes.
+"""
+
+from fastapi import APIRouter, Depends
+from app.api.dependencies import get_rag_service_dep
+from app.schemas.chat import ChatRequest, ChatResponse
+from app.services.rag_service import RAGService
+
+router = APIRouter(prefix="/chat", tags=["AI Chat & RAG"])
+
+
+@router.post("/", response_model=ChatResponse)
+async def chat_rag_query(
+    request: ChatRequest,
+    rag_service: RAGService = Depends(get_rag_service_dep)
+):
+    """
+    RAG-powered chat endpoint for answering legal questions grounded in Nepal's Lands Act, 2021 (1964).
+    """
+    response = await rag_service.answer_query(
+        query=request.query,
+        top_k=request.top_k,
+        legal_category=request.legal_category
+    )
+    return response
