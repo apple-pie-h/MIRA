@@ -1,2 +1,68 @@
+# Virtual Environments
+.venv/
+venv/
+env/
+ENV/
+*.venv
+
+# Environment files (must never be committed)
+.env
+.env.*
+!.env.example
+
+# Node dependencies
+node_modules/
+**/node_modules/
+
+# Build artifacts
+dist/
+**/dist/
+build/
+**/build/
+out/
+.next/
+.cache/
+
+# Python compiled files and caches
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+**/.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+.egg-info/
+.eggs/
+
+# IDE and system files
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+Thumbs.db
+
+# Qdrant Database storage files
 backend/qdrant_db/
-node_modules
+**/qdrant_db/
+*.sqlite
+*.db
+.lock
+
+# Temporary and local uploads
+backend/uploads/
+**/uploads/*
+!backend/uploads/.gitkeep
+temp_uploads/
+**/temp_uploads/
+tmp/
+temp/
+logs/
+*.log

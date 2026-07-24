@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     # OCR configuration
     TESSERACT_PATH: Optional[str] = None
 
+    # CORS configuration (comma-separated list of allowed origins)
+    CORS_ORIGINS: str = "*"
+
 
 settings = Settings()
 
