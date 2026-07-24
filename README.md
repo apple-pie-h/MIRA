@@ -250,9 +250,10 @@ python -m unittest discover -s tests
 
 ## 👥 Team / Contributors
 Built for the CodeFest Hackathon:
-* **Legal AI Engineers**
-* **Frontend Architects**
-* **Legal Domain Specialists**
+Team Soil Avengers
+* **Nitu Kumari Purbey**
+* **Rebika Parajuli**
+* **Anjal Poudel**
 
 ---
 
