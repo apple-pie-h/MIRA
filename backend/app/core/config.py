@@ -23,10 +23,10 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
 
     # Qdrant configuration
-    QDRANT_HOST: str = "localhost"
-    QDRANT_PORT: int = 6333
+    QDRANT_URL: str
+    QDRANT_API_KEY: str
+
     QDRANT_COLLECTION: str = "land_act"
-    QDRANT_PATH: Optional[str] = "./qdrant_db"
 
     # LLM configuration
     LLM_PROVIDER: str = "groq"
