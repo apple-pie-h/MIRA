@@ -38,8 +38,8 @@ def get_qdrant_client() -> QdrantClient:
 
     try:
         _qdrant_client_instance = QdrantClient(
-            host=settings.QDRANT_HOST,
-            port=settings.QDRANT_PORT
+            url=settings.QDRANT_URL,
+    api_key=settings.QDRANT_API_KEY,
         )
         logger.info(f"Connected to Qdrant server at {settings.QDRANT_HOST}:{settings.QDRANT_PORT}")
     except Exception as e:
