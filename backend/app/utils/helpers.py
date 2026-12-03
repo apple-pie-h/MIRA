@@ -1,5 +1,5 @@
 """
-General helper functions for BhumiSetu backend.
+General helper functions for the MIRA backend.
 """
 
 import uuid

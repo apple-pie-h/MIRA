@@ -70,10 +70,10 @@ export default function Landing({ onTryNow, darkMode, toggleDarkMode, lang, togg
     },
     {
       icon: Users,
-      title: lang === "en" ? "Find Legal Advisors" : "कानूनी सल्लाहकारहरू खोज्नुहोस्",
+      title: lang === "en" ? "Demo Advisor Directory" : "डेमो सल्लाहकार निर्देशिका",
       desc: lang === "en"
-        ? "Browse certified legal advocates and property advisors across Nepal's districts for formal consultations."
-        : "औपचारिक परामर्शका लागि नेपालका जिल्लाहरूमा प्रमाणित कानूनी अधिवक्ता र सम्पत्ति सल्लाहकारहरू खोजी गर्नुहोस्।"
+        ? "Explore sample fictional advisor profiles organized by Nepal's districts, languages, and land-law topics (for demonstration only)."
+        : "प्रदर्शनका लागि मात्र नेपालका जिल्ला, भाषा र भूमि कानूनका विषयहरू अनुसार वर्गीकृत काल्पनिक सल्लाहकार प्रोफाइलहरू हेर्नुहोस्।"
     }
   ];
 
@@ -189,8 +189,8 @@ export default function Landing({ onTryNow, darkMode, toggleDarkMode, lang, togg
             </h2>
             <p className="text-stone-600 dark:text-stone-400 text-sm sm:text-base">
               {lang === "en"
-                ? "Everything you need to navigate statutory procedures, simplify administrative documents, map constitutional rights, and consult with certified advocates."
-                : "कानूनी प्रक्रियाहरू नेभिगेट गर्न, प्रशासनिक कागजातहरू सरल बनाउन, संवैधानिक अधिकारहरू म्यापिङ गर्न, र अधिवक्ताहरूसँग परामर्श लिन आवश्यक पर्ने सबै कुराहरू यहाँ उपलब्ध छन्।"}
+                ? "Everything you need to navigate statutory procedures, simplify administrative documents, map constitutional rights, and explore sample legal advisor workflows."
+                : "कानूनी प्रक्रियाहरू नेभिगेट गर्न, प्रशासनिक कागजातहरू सरल बनाउन, संवैधानिक अधिकारहरू म्यापिङ गर्न, र नमूना सल्लाहकार कार्यप्रवाह अन्वेषण गर्न आवश्यक सबै सुविधाहरू यहाँ उपलब्ध छन्।"}
             </p>
           </div>
 
@@ -273,12 +273,12 @@ export default function Landing({ onTryNow, darkMode, toggleDarkMode, lang, togg
             <div className="bg-white dark:bg-card-dark p-8 rounded-[24px] shadow-sm border border-stone-200/50 dark:border-border-dark relative transition-colors duration-300">
               <div className="absolute top-6 right-6 text-5xl font-extrabold text-primary/10">03</div>
               <h3 className="text-lg font-bold text-stone-900 dark:text-white mb-3 font-serif">
-                {lang === "en" ? "Advisor Directory" : "सल्लाहकार निर्देशिका"}
+                {lang === "en" ? "Demo Advisor Directory" : "डेमो सल्लाहकार निर्देशिका"}
               </h3>
               <p className="text-stone-600 dark:text-stone-400 text-xs sm:text-sm leading-relaxed">
                 {lang === "en"
-                  ? "Bridges the gap to professional help. Browse verified property legal advisors across districts, with clear badge notices and consultation pricing disclosures."
-                  : "व्यावसायिक मद्दत र नागरिक बीचको दुरी मेटाउँछ। स्पष्ट शुल्क र विधिको साथ विभिन्न जिल्लाहरूमा प्रमाणित सम्पत्ति अधिवक्ताहरू खोज्नुहोस्।"}
+                  ? "Showcases a filterable directory layout using fictional demonstration profiles across districts, with sample consultation fees and disclaimers."
+                  : "जिल्ला अनुसार फिल्टर गर्न सकिने काल्पनिक डेमो प्रोफाइलहरू, नमूना शुल्क र अस्वीकरण सहितको निर्देशिका ढाँचा प्रस्तुत गर्दछ।"}
               </p>
             </div>
           </div>

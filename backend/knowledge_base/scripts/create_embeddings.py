@@ -15,12 +15,13 @@ import json
 import pickle
 from typing import Dict, Any, List
 from sentence_transformers import SentenceTransformer
+from app.core.constants import EMBEDDING_MODEL, VECTOR_SIZE
 
 PROCESSED_DIR = os.path.join("knowledge_base", "processed")
 INPUT_LAND_ACT_JSON = os.path.join(PROCESSED_DIR, "land_act.json")
 OUTPUT_EMBEDDINGS_PKL = os.path.join(PROCESSED_DIR, "embeddings.pkl")
 
-MODEL_NAME = "BAAI/bge-small-en-v1.5"
+MODEL_NAME = EMBEDDING_MODEL
 
 
 def create_section_embeddings(sections: List[Dict[str, Any]]) -> Dict[str, Dict[str, List[float]]]:
@@ -35,6 +36,12 @@ def create_section_embeddings(sections: List[Dict[str, Any]]) -> Dict[str, Dict[
     """
     print(f"[create_embeddings] Loading embedding model '{MODEL_NAME}'...")
     model = SentenceTransformer(MODEL_NAME)
+    dimension = model.get_sentence_embedding_dimension()
+    if dimension != VECTOR_SIZE:
+        raise RuntimeError(
+            f"Embedding model '{MODEL_NAME}' produces {dimension} dimensions; "
+            f"the Qdrant collection requires {VECTOR_SIZE}."
+        )
 
     embeddings_map = {}
     total = len(sections)

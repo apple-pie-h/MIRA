@@ -8,7 +8,7 @@ from app.core.logging import logger
 
 
 class LegalPlatformException(Exception):
-    """Custom exception class for BhumiSetu domain errors."""
+    """Custom exception class for MIRA domain errors."""
 
     def __init__(self, message: str, status_code: int = 400):
         self.message = message

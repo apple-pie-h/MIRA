@@ -1,6 +1,6 @@
-# BhumiSetu Backend - Tesseract OCR Configuration
+# MIRA Backend - Tesseract OCR Configuration
 
-This repository contains the backend services for BhumiSetu. It uses Tesseract OCR to extract text from images and PDF files during document uploads.
+This repository contains the backend services for MIRA. It uses Tesseract OCR to extract text from images and PDF files during document uploads.
 
 ## Tesseract OCR Installation
 
@@ -9,7 +9,7 @@ To use OCR functionality, you must install Tesseract OCR on your system. Follow 
 ### Ubuntu / Debian
 ```bash
 sudo apt update
-sudo apt install tesseract-ocr
+sudo apt install tesseract-ocr tesseract-ocr-eng tesseract-ocr-nep poppler-utils
 ```
 
 ### Fedora
@@ -57,7 +57,9 @@ TESSERACT_PATH="/usr/bin/tesseract"
 # TESSERACT_PATH="C:\\Program Files\\Tesseract-OCR\\tesseract.exe"
 ```
 
-If `TESSERACT_PATH` is left empty or commented out, BhumiSetu will automatically attempt to locate the `tesseract` executable on the system path using python's auto-detection.
+If `TESSERACT_PATH` is left empty or commented out, MIRA will automatically attempt to locate the `tesseract` executable on the system path using Python's auto-detection.
+
+Set `OCR_LANGUAGES=eng+nep` to recognize English and Nepali, and install the matching Tesseract trained-data packages. The Render Docker image installs both language packages and Poppler; configure `OCR_LANGUAGES=eng+nep` in Render.
 
 ---
 

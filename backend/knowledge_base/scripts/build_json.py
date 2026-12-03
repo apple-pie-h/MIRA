@@ -178,7 +178,7 @@ def main():
         "total_sections": len(structured_data),
         "source_pdf": "LandAct.pdf",
         "categories": list(set(item["legal_category"] for item in structured_data)),
-        "created_by": "BhumiSetu Knowledge Base Pipeline"
+        "created_by": "MIRA Knowledge Base Pipeline"
     }
     with open(OUTPUT_METADATA_JSON, "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2, ensure_ascii=False)

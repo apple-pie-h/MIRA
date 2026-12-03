@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import Landing from "./pages/Landing";
 import Dashboard from "./pages/Dashboard";
+import FloatingChatbot from "./components/Chat/FloatingChatbot";
 
 function App() {
   const [currentView, setCurrentView] = useState("landing");
@@ -50,13 +51,16 @@ function App() {
   return (
     <>
       {currentView === "landing" ? (
-        <Landing
-          onTryNow={handleTryNow}
-          darkMode={darkMode}
-          toggleDarkMode={toggleDarkMode}
-          lang={lang}
-          toggleLanguage={toggleLanguage}
-        />
+        <>
+          <Landing
+            onTryNow={handleTryNow}
+            darkMode={darkMode}
+            toggleDarkMode={toggleDarkMode}
+            lang={lang}
+            toggleLanguage={toggleLanguage}
+          />
+          <FloatingChatbot lang={lang} />
+        </>
       ) : (
         <Dashboard
           onLogout={handleLogout}

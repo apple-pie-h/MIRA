@@ -6,6 +6,7 @@ from typing import List, Union
 import numpy as np
 from sentence_transformers import SentenceTransformer
 from app.core.config import settings
+from app.core.constants import VECTOR_SIZE
 from app.core.logging import logger
 
 _model_instance = None
@@ -22,6 +23,12 @@ class EmbeddingService:
             logger.info(f"Loading SentenceTransformer model: {model_name}")
             _model_instance = SentenceTransformer(model_name)
         self.model = _model_instance
+        dimension = self.model.get_sentence_embedding_dimension()
+        if dimension != VECTOR_SIZE:
+            raise RuntimeError(
+                f"Embedding model '{model_name}' produces {dimension} dimensions; "
+                f"the Qdrant collection requires {VECTOR_SIZE}."
+            )
 
     def encode(self, texts: Union[str, List[str]]) -> Union[List[float], List[List[float]]]:
         """

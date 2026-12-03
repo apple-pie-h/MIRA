@@ -1,5 +1,5 @@
 """
-Structured logging module for BhumiSetu.
+Structured logging module for MIRA.
 """
 
 import sys
@@ -7,7 +7,7 @@ import logging
 from app.core.config import settings
 
 
-def setup_logger(name: str = "bhumisetu") -> logging.Logger:
+def setup_logger(name: str = "mira") -> logging.Logger:
     """
     Configures and returns a logger instance.
 

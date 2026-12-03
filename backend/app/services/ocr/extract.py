@@ -49,29 +49,22 @@ _tesseract_available: bool = False
 _tesseract_version: Optional[str] = None
 _tesseract_resolved_path: Optional[str] = None
 _searched_locations: List[str] = []
+_tesseract_failure_reason = "Tesseract executable not found"
+_tesseract_failure_solution = "Install Tesseract OCR or configure TESSERACT_PATH"
+
+def _missing_tesseract_languages() -> List[str]:
+    installed_languages = set(pytesseract.get_languages(config=""))
+    required_languages = {
+        language.strip()
+        for language in settings.OCR_LANGUAGES.split("+")
+        if language.strip()
+    }
+    return sorted(required_languages - installed_languages)
 
 def ensure_tesseract_path_in_env() -> None:
-    """If .env does not contain TESSERACT_PATH, generate it automatically with comments."""
-    env_paths = [
-        os.path.abspath(".env"),
-        os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env")),
-    ]
-    for env_path in env_paths:
-        if os.path.exists(env_path):
-            try:
-                with open(env_path, "r", encoding="utf-8") as f:
-                    content = f.read()
-                if "TESSERACT_PATH" not in content:
-                    logger.info("TESSERACT_PATH not found in .env. Automatically generating it with comments.")
-                    with open(env_path, "a", encoding="utf-8") as f:
-                        f.write(
-                            "\n# TESSERACT_PATH configuration (Auto-generated)\n"
-                            "# Uncomment and edit if Tesseract is not in your system PATH\n"
-                            "# TESSERACT_PATH=/usr/bin/tesseract\n"
-                        )
-                    break
-            except Exception as e:
-                logger.warning(f"Failed to auto-update .env with TESSERACT_PATH at {env_path}: {e}")
+    """Logs a hint if TESSERACT_PATH is not configured in development without mutating .env."""
+    if not settings.TESSERACT_PATH and not os.getenv("TESSERACT_PATH"):
+        logger.debug("TESSERACT_PATH is not explicitly set; auto-detecting Tesseract on system PATH.")
 
 def get_tesseract_path() -> Optional[str]:
     """
@@ -146,6 +139,7 @@ def configure_and_verify_tesseract() -> tuple[bool, Optional[str], Optional[str]
         tuple: (is_detected: bool, path: Optional[str], version: Optional[str])
     """
     global _tesseract_available, _tesseract_resolved_path, _tesseract_version
+    global _tesseract_failure_reason, _tesseract_failure_solution
 
     ensure_tesseract_path_in_env()
 
@@ -156,6 +150,8 @@ def configure_and_verify_tesseract() -> tuple[bool, Optional[str], Optional[str]
         logger.warning("Tesseract not installed.")
         _tesseract_available = False
         _tesseract_version = None
+        _tesseract_failure_reason = "Tesseract executable not found"
+        _tesseract_failure_solution = "Install Tesseract OCR or configure TESSERACT_PATH"
         return False, None, None
 
     pytesseract.pytesseract.tesseract_cmd = path
@@ -166,13 +162,29 @@ def configure_and_verify_tesseract() -> tuple[bool, Optional[str], Optional[str]
             raise FileNotFoundError(f"Path is not a file: {path}")
         version = pytesseract.get_tesseract_version()
         _tesseract_version = str(version).strip()
+        missing_languages = _missing_tesseract_languages()
+        if missing_languages:
+            _tesseract_available = False
+            _tesseract_failure_reason = (
+                "Tesseract language data is missing for: " + ", ".join(missing_languages)
+            )
+            _tesseract_failure_solution = (
+                "Install the traineddata packages for OCR_LANGUAGES or change OCR_LANGUAGES "
+                "to languages available on the server."
+            )
+            logger.warning(_tesseract_failure_reason)
+            return False, path, _tesseract_version
         _tesseract_available = True
+        _tesseract_failure_reason = ""
+        _tesseract_failure_solution = ""
         logger.info(f"Version {_tesseract_version}")
         return True, path, _tesseract_version
     except Exception as e:
         logger.warning(f"Error checking Tesseract version at {path}: {e}")
         _tesseract_available = False
         _tesseract_version = None
+        _tesseract_failure_reason = f"Unable to verify Tesseract at {path}"
+        _tesseract_failure_solution = "Check that Tesseract and its language data are installed and accessible."
         return False, path, None
 
 def verify_ocr_installation() -> Dict[str, Any]:
@@ -198,11 +210,22 @@ def verify_ocr_installation() -> Dict[str, Any]:
     try:
         version = pytesseract.get_tesseract_version()
         version_str = str(version).strip()
+        languages = set(pytesseract.get_languages(config=""))
+        missing_languages = _missing_tesseract_languages()
+        if missing_languages:
+            return {
+                "installed": False,
+                "reason": "Missing Tesseract language data: " + ", ".join(missing_languages),
+                "path": path,
+                "version": version_str,
+                "languages": sorted(languages),
+            }
         logger.info(f"Diagnostics: Tesseract is verified at {path} (version {version_str})")
         return {
             "installed": True,
             "version": version_str,
-            "path": path
+            "path": path,
+            "languages": sorted(languages),
         }
     except Exception as e:
         logger.warning(f"Diagnostics: Failed to get Tesseract version at {path}: {e}")
@@ -229,14 +252,33 @@ class OCRExtractor:
         if tesseract_cmd:
             pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
             global _tesseract_available, _tesseract_resolved_path, _tesseract_version
+            global _tesseract_failure_reason, _tesseract_failure_solution
             try:
                 version = pytesseract.get_tesseract_version()
                 _tesseract_version = str(version).strip()
                 _tesseract_resolved_path = tesseract_cmd
-                _tesseract_available = True
+                missing_languages = _missing_tesseract_languages()
+                if missing_languages:
+                    _tesseract_available = False
+                    _tesseract_failure_reason = (
+                        "Tesseract language data is missing for: " + ", ".join(missing_languages)
+                    )
+                    _tesseract_failure_solution = (
+                        "Install the traineddata packages for OCR_LANGUAGES or change OCR_LANGUAGES "
+                        "to languages available on the server."
+                    )
+                else:
+                    _tesseract_available = True
+                    _tesseract_failure_reason = ""
+                    _tesseract_failure_solution = ""
             except Exception as e:
                 logger.warning(f"Error checking Tesseract version for custom path {tesseract_cmd}: {e}")
                 _tesseract_available = False
+                _tesseract_version = None
+                _tesseract_failure_reason = f"Unable to verify Tesseract at {tesseract_cmd}"
+                _tesseract_failure_solution = (
+                    "Check that Tesseract and its language data are installed and accessible."
+                )
 
     def extract_from_image(self, image: Image.Image) -> str:
         """
@@ -250,15 +292,15 @@ class OCRExtractor:
         """
         if not _tesseract_available:
             raise OCRAvailabilityException(
-                reason="Tesseract executable not found",
-                solution="Install Tesseract OCR or configure TESSERACT_PATH",
+                reason=_tesseract_failure_reason,
+                solution=_tesseract_failure_solution,
                 searched_locations=_searched_locations,
                 status_code=500
             )
 
         try:
             preprocessed_img = preprocess_image(image)
-            text = pytesseract.image_to_string(preprocessed_img)
+            text = pytesseract.image_to_string(preprocessed_img, lang=settings.OCR_LANGUAGES)
             return text.strip()
         except pytesseract.TesseractNotFoundError:
             raise OCRAvailabilityException(

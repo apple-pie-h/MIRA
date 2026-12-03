@@ -9,15 +9,26 @@ from app.main import app
 
 client = TestClient(app)
 
+
 def test_list_all_advisors():
     response = client.get("/api/v1/advisor/")
     assert response.status_code == 200
     data = response.json()
     assert len(data) == 10
-    
+
     # Verify sorting: highest rating first, then experience
     ratings = [item["rating"] for item in data]
     assert ratings == sorted(ratings, reverse=True)
+
+    # Verify all profiles are clearly marked as fictional demo profiles
+    for item in data:
+        assert item["is_demo"] is True
+        assert "(Demo)" in item["name"]
+        assert item["email"].endswith(".invalid")
+        assert "Demo" in item["phone"]
+        assert item["qualification"]
+        assert item["consultation_fee"]
+        assert item["availability_status"]
 
 
 def test_filter_advisor_by_district():
@@ -34,14 +45,13 @@ def test_filter_advisor_by_language():
     assert response.status_code == 200
     data = response.json()
     assert len(data) == 1
-    assert data[0]["name"] == "Adv. Ramesh Bajracharya"
+    assert data[0]["name"] == "Chandra Manandhar (Demo)"
 
 
 def test_filter_advisor_by_mode():
     response = client.get("/api/v1/advisor/?mode=Online")
     assert response.status_code == 200
     data = response.json()
-    # At least some advisors should offer online mode
     assert len(data) > 0
     for item in data:
         assert "Online" in item["consultation_mode"]

@@ -1,16 +1,18 @@
 """
-Retrieval-Augmented Generation (RAG) Service for BhumiSetu.
+Retrieval-Augmented Generation (RAG) Service for MIRA.
+Unified pipeline used by both /api/v1/chat/ and /api/v1/ask.
 """
-import json
+import os
+import time
 from typing import List, Dict, Any, Optional
-from fastapi import HTTPException
+from fastapi import HTTPException, status
 from qdrant_client import QdrantClient
 from qdrant_client.models import Filter, FieldCondition, MatchValue
 from app.core.config import settings
-from app.core.constants import COLLECTION_NAME, SIMILARITY_THRESHOLD, LEGAL_CATEGORIES
+from app.core.constants import LEGAL_CATEGORIES
 from app.core.logging import logger
 from app.core.prompts import LEGAL_RAG_SYSTEM_PROMPT, OCR_DOCUMENT_ANALYSIS_PROMPT
-from app.database.qdrant import get_qdrant_client
+from app.database.qdrant import get_qdrant_client, is_qdrant_configured
 from app.schemas.chat import ChatResponse, CitationDetail
 from app.services.embedding_service import get_embedding_service, EmbeddingService
 from app.services.llm_service import get_llm_service, LLMService
@@ -27,34 +29,97 @@ KNOWN_LEGAL_CATEGORIES = list(dict.fromkeys(LEGAL_CATEGORIES + [
     "Land Use, Planning & Plotting",
 ]))
 
+# Phrases indicating the LLM rejected an off-topic / non-land-law query
+_OFF_TOPIC_MARKERS = (
+    "does not directly relate",
+    "general statement",
+    "outside my area of expertise",
+    "specialize in nepal's land laws",
+    "specialize in nepal’s land laws",
+)
+
+
+def classify_issue(query: str) -> str:
+    """Classifies the primary legal issue from the user query."""
+    q = query.lower()
+    if any(w in q for w in ("boundary", "fence", "wall", "border")):
+        return "Boundary Dispute"
+    if "encroach" in q:
+        return "Encroachment"
+    if any(w in q for w in ("rent", "kut", "pay", "tenant", "tenancy", "moha", "mohi")):
+        return "Tenancy / Rent Dispute"
+    if any(w in q for w in ("inherit", "father", "son", "partition", "share", "fraction")):
+        return "Inheritance / Land Partition"
+    if any(w in q for w in ("register", "registration", "malpot", "lalpurja")):
+        return "Land Registration"
+    if any(w in q for w in ("transfer", "deed", "buy", "sell")):
+        return "Land Transfer"
+    if any(w in q for w in ("survey", "measure", "map", "kitta")):
+        return "Survey Dispute"
+    if any(w in q for w in ("ceiling", "limit", "excess", "hadbandi")):
+        return "Land Ceiling Limit"
+    return "General Land Inquiry"
+
+
+def _strip_legacy_language_suffix(query: str) -> tuple[str, Optional[str]]:
+    """
+    Strips any legacy frontend language suffix from query so vector search embeds only the clean question.
+    Returns (clean_query, detected_language_override).
+    """
+    marker = "(IMPORTANT:"
+    if marker in query:
+        clean_part, tail = query.split(marker, 1)
+        lang_override = "ne" if "nepali" in tail.lower() else None
+        return clean_part.strip(), lang_override
+    return query.strip(), None
+
+
+def _normalize_history(history: Optional[List[Any]]) -> List[Dict[str, str]]:
+    """Normalizes ChatMessage models or dicts into clean {role, content} dicts."""
+    if not history:
+        return []
+    normalized: List[Dict[str, str]] = []
+    for item in history[-10:]:
+        if isinstance(item, dict):
+            role = item.get("role")
+            content = item.get("content")
+        else:
+            role = getattr(item, "role", None)
+            content = getattr(item, "content", None)
+        if role in {"user", "assistant"} and isinstance(content, str) and content.strip():
+            normalized.append({"role": role, "content": content.strip()})
+    return normalized
+
 
 class RAGService:
     """
-    Service executing vector search over Qdrant, context formatting, and LLM answer generation.
+    Unified service executing vector search over Qdrant Cloud, context formatting,
+    conversation history handling, and Groq LLM answer generation.
     """
 
     def __init__(
         self,
         qdrant_client: Optional[QdrantClient] = None,
         embedding_service: Optional[EmbeddingService] = None,
-        llm_service: Optional[LLMService] = None
+        llm_service: Optional[LLMService] = None,
     ):
-        self.qdrant_client = qdrant_client or get_qdrant_client()
+        self._qdrant_client = qdrant_client
         self.embedding_service = embedding_service or get_embedding_service()
         self.llm_service = llm_service or get_llm_service()
         self.legal_service = get_legal_service()
 
+    @property
+    def qdrant_client(self) -> QdrantClient:
+        if self._qdrant_client is None:
+            self._qdrant_client = get_qdrant_client()
+        return self._qdrant_client
+
+    @property
+    def collection_name(self) -> str:
+        return settings.QDRANT_COLLECTION
+
     def _validate_legal_category(self, category: Optional[str]) -> Optional[str]:
-        """
-        Validates and normalizes category input.
-        Ignores Swagger placeholders ('string'), empty strings, and unknown categories.
-
-        Args:
-            category: Raw category string input.
-
-        Returns:
-            Optional[str]: Validated canonical category string, or None if invalid/empty/placeholder.
-        """
+        """Validates and normalizes category input."""
         if not category:
             return None
 
@@ -62,12 +127,10 @@ class RAGService:
         if not clean_cat or clean_cat.lower() in {"string", "none", "null", "undefined", "default"}:
             return None
 
-        # 1. Exact case-insensitive match
         for valid_cat in KNOWN_LEGAL_CATEGORIES:
             if clean_cat.lower() == valid_cat.lower():
                 return valid_cat
 
-        # 2. Substring/partial match (e.g. "Tenancy Rights" -> "Tenancy Rights & Protection")
         for valid_cat in KNOWN_LEGAL_CATEGORIES:
             if clean_cat.lower() in valid_cat.lower() or valid_cat.lower() in clean_cat.lower():
                 return valid_cat
@@ -78,400 +141,331 @@ class RAGService:
         self,
         query_vector: List[float],
         top_k: int,
-        query_filter: Optional[Filter] = None
+        query_filter: Optional[Filter] = None,
     ) -> List[Dict[str, Any]]:
-        """
-        Executes vector search against Qdrant collection using query_points or search methods.
-
-        Args:
-            query_vector: Dense embedding vector.
-            top_k: Max results limit.
-            query_filter: Optional Qdrant Filter object.
-
-        Returns:
-            List[Dict[str, Any]]: Retrieved payloads with similarity score.
-        """
+        """Executes dense vector search against the configured Qdrant Cloud collection."""
         hits = []
         if hasattr(self.qdrant_client, "query_points"):
             response = self.qdrant_client.query_points(
-                collection_name=COLLECTION_NAME,
+                collection_name=self.collection_name,
                 query=query_vector,
                 limit=top_k,
-                query_filter=query_filter
+                query_filter=query_filter,
             )
             hits = getattr(response, "points", response)
         elif hasattr(self.qdrant_client, "search"):
             hits = self.qdrant_client.search(
-                collection_name=COLLECTION_NAME,
+                collection_name=self.collection_name,
                 query_vector=query_vector,
                 limit=top_k,
-                query_filter=query_filter
+                query_filter=query_filter,
             )
 
-        results = []
+        results: List[Dict[str, Any]] = []
         for hit in hits:
-            payload = getattr(hit, "payload", {}) or {}
+            payload = dict(getattr(hit, "payload", {}) or {})
             payload["score"] = float(getattr(hit, "score", 0.0))
             results.append(payload)
+        return results
 
+    def _fallback_json_search(self, query: str, top_k: int) -> List[Dict[str, Any]]:
+        """Keyword search over local land_act.json for non-production fallback or empty vector results."""
+        fallback_sections = self.legal_service.search_sections_text(query, top_k=top_k)
+        results: List[Dict[str, Any]] = []
+        for sec in fallback_sections:
+            results.append({
+                "id": getattr(sec, "id", ""),
+                "section_number": getattr(sec, "section_number", ""),
+                "title": getattr(sec, "title", ""),
+                "page_number": getattr(sec, "page_number", 1),
+                "original_text": getattr(sec, "original_text", ""),
+                "plain_summary": getattr(sec, "plain_summary", ""),
+                "legal_category": getattr(sec, "legal_category", ""),
+                "score": 0.85,
+            })
         return results
 
     async def retrieve_context(
         self,
         query: str,
         top_k: int = 5,
-        legal_category: Optional[str] = None
-    ) -> List[Dict[str, Any]]:
+        legal_category: Optional[str] = None,
+    ) -> tuple[List[Dict[str, Any]], str]:
         """
-        Retrieves relevant legal sections from Qdrant using dense vector embedding similarity.
-        Includes validation, optional category filtering, and automatic fallback search.
-
-        Args:
-            query: User's search query string.
-            top_k: Maximum number of contexts to retrieve.
-            legal_category: Optional category filter.
-
-        Returns:
-            List[Dict[str, Any]]: Relevant payload objects with similarity scores.
+        Retrieves relevant legal sections from Qdrant Cloud.
+        In production, Qdrant Cloud connection/configuration failures raise HTTP 503 rather than
+        silently falling back to a local database.
+        Returns (results, retrieval_source).
         """
-        logger.info(f"Searching collection '{COLLECTION_NAME}'")
-
+        clean_query, _ = _strip_legacy_language_suffix(query)
         valid_category = self._validate_legal_category(legal_category)
-        if valid_category:
-            logger.info(f"Category filter: {valid_category}")
-        else:
-            logger.info("Category filter ignored")
-
-        query_vector = self.embedding_service.encode(query)
-        results = []
+        is_prod = settings.ENVIRONMENT.strip().lower() == "production"
 
         try:
-            # 1. Primary search (with valid category filter if provided)
-            query_filter = None
-            if valid_category:
-                query_filter = Filter(
-                    must=[
-                        FieldCondition(
-                            key="legal_category",
-                            match=MatchValue(value=valid_category)
-                        )
-                    ]
-                )
-
-            results = self._execute_vector_search(query_vector, top_k, query_filter)
-
-            # 2. Automatic Fallback: If filtered search yields 0 results, retry without filter
-            if not results and valid_category:
-                logger.warning(f"Filter returned 0 results for '{valid_category}'. Retrying without category filter...")
-                results = self._execute_vector_search(query_vector, top_k, query_filter=None)
-                if results:
-                    logger.info(f"Retrieved {len(results)} sections after fallback")
-
+            query_vector = self.embedding_service.encode(clean_query)
         except Exception as e:
-            logger.warning(
-                f"Qdrant vector search encountered error ({e}). Falling back to JSON text search."
+            logger.error(f"Embedding generation failed: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to generate query embedding.",
             )
-            fallback_sections = self.legal_service.search_sections_text(query, top_k=top_k)
-            for sec in fallback_sections:
-                results.append({
-                    "id": getattr(sec, "id", ""),
-                    "section_number": getattr(sec, "section_number", ""),
-                    "title": getattr(sec, "title", ""),
-                    "page_number": getattr(sec, "page_number", 1),
-                    "original_text": getattr(sec, "original_text", ""),
-                    "plain_summary": getattr(sec, "plain_summary", ""),
-                    "legal_category": getattr(sec, "legal_category", ""),
-                    "score": 0.85
-                })
 
-        logger.info(f"Retrieved {len(results)} sections")
-        return results
+        query_filter = None
+        if valid_category:
+            query_filter = Filter(
+                must=[
+                    FieldCondition(
+                        key="legal_category",
+                        match=MatchValue(value=valid_category),
+                    )
+                ]
+            )
 
-    async def answer_query(
-        self,
-        query: str,
-        top_k: int = 5,
-        legal_category: Optional[str] = None
-    ) -> ChatResponse:
-        """
-        Executes full RAG workflow: retrieval, context assembly, LLM synthesis, citation extraction.
+        results: List[Dict[str, Any]] = []
+        retrieval_source = "qdrant_cloud"
 
-        Args:
-            query: User question.
-            top_k: Number of sections to retrieve.
-            legal_category: Optional category filter.
+        if not is_qdrant_configured() and self._qdrant_client is None:
+            if is_prod:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Vector database (Qdrant Cloud) is not configured in production.",
+                )
+            logger.warning("Qdrant Cloud is not configured; using land_act.json text search in development.")
+            results = self._fallback_json_search(clean_query, top_k=top_k)
+            return results, "json_fallback"
 
-        Returns:
-            ChatResponse: Complete response with answer, citations, and context metadata.
-        """
-        logger.info("Retrieving legal sections...")
-        contexts = await self.retrieve_context(
-            query=query,
-            top_k=top_k,
-            legal_category=legal_category
-        )
-        logger.info(f"Retrieved {len(contexts)} legal sections")
+        try:
+            logger.info(f"Searching Qdrant collection '{self.collection_name}'...")
+            results = self._execute_vector_search(query_vector, top_k, query_filter)
+            if not results and valid_category:
+                logger.warning(f"Filter '{valid_category}' yielded 0 hits; retrying unfiltered.")
+                results = self._execute_vector_search(query_vector, top_k, query_filter=None)
+        except Exception as e:
+            logger.error(f"Qdrant Cloud search failed: {e}")
+            if is_prod:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=f"Vector database (Qdrant Cloud) search failed: {e}",
+                )
+            logger.warning("Falling back to land_act.json text search in non-production environment.")
+            results = self._fallback_json_search(clean_query, top_k=top_k)
+            retrieval_source = "json_fallback"
 
-        # Debug: Print retrieved contexts using logger
-        logger.info(
-            "Retrieved Context:\n%s",
-            json.dumps(contexts, indent=2, ensure_ascii=False)
-        )
+        if not results:
+            logger.info("Qdrant returned 0 vector matches; checking land_act.json text search.")
+            results = self._fallback_json_search(clean_query, top_k=top_k)
+            if results:
+                retrieval_source = "json_fallback"
 
-        # Build context string for LLM prompt
-        logger.info("Building Gemini prompt")
-        context_str_list = []
-        citations: List[CitationDetail] = []
+        return results, retrieval_source
 
-        for ctx in contexts:
+    def _build_retrieval_summary(self, query: str, results: List[Dict[str, Any]]) -> str:
+        """Builds a structured retrieval summary highlighting primary vs secondary/penalty sections."""
+        detected_issue = classify_issue(query)
+        confidence_val = results[0].get("score") if (results and results[0].get("score") is not None) else 0.0
+        confidence_str = f"{confidence_val:.2f}"
+
+        primary_lines = []
+        secondary_lines = []
+        q_lower = query.lower()
+
+        for idx, ctx in enumerate(results):
             sec_num = ctx.get("section_number", "")
             title = ctx.get("title", "")
-            summary = ctx.get("plain_summary", "")
+            is_penalty = any(w in (title or "").lower() for w in ["penalty", "punishment", "fine", "offence", "imprison"])
+
+            if idx < 2 and not is_penalty:
+                primary_lines.append(f"Section {sec_num} - {title}")
+            else:
+                note = ""
+                if is_penalty:
+                    if "boundary" in (title or "").lower() or "boundary" in q_lower:
+                        note = " (Only relevant if boundary markers were intentionally altered)"
+                    elif "ceiling" in (title or "").lower() or "ceiling" in q_lower:
+                        note = " (Only relevant if land ceiling limits are exceeded)"
+                    else:
+                        note = " (Only relevant if legal provisions are violated)"
+                secondary_lines.append(f"Section {sec_num} - {title}{note}")
+
+        blocks = [
+            f"Detected Issue: {detected_issue}",
+            f"Top Match Score: {confidence_str}",
+        ]
+        if primary_lines:
+            blocks.append("Primary Retrieved Sections:")
+            blocks.extend(primary_lines)
+        if secondary_lines:
+            blocks.append(
+                "Secondary Retrieved Section:" if len(secondary_lines) == 1 else "Secondary Retrieved Sections:"
+            )
+            blocks.extend(secondary_lines)
+
+        return "\n".join(blocks)
+
+    async def run_rag_pipeline(
+        self,
+        query: str,
+        history: Optional[List[Any]] = None,
+        top_k: int = 5,
+        legal_category: Optional[str] = None,
+        language: Optional[str] = "en",
+    ) -> ChatResponse:
+        """
+        Single canonical RAG pipeline shared by /api/v1/chat/, /api/v1/ask, and VoiceService.
+        """
+        if not query or not query.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Query cannot be empty or whitespace.",
+            )
+
+        clean_query, lang_override = _strip_legacy_language_suffix(query)
+        effective_lang = (lang_override or language or "en").strip().lower()
+        normalized_history = _normalize_history(history)
+
+        retrieval_start = time.time()
+        results, retrieval_source = await self.retrieve_context(
+            query=clean_query,
+            top_k=top_k,
+            legal_category=legal_category,
+        )
+        retrieval_time = time.time() - retrieval_start
+
+        if not results:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No relevant legal provisions found in the knowledge base.",
+            )
+
+        logger.info(f"Retrieved {len(results)} legal sections via {retrieval_source}")
+
+        retrieval_summary = self._build_retrieval_summary(clean_query, results)
+
+        context_blocks = []
+        citations: List[CitationDetail] = []
+        for ctx in results:
+            sec_num = ctx.get("section_number", "")
+            title = ctx.get("title", "")
+            plain_summary = ctx.get("plain_summary", "")
             orig_text = ctx.get("original_text", "")
             page_num = ctx.get("page_number", 1)
 
-            context_str_list.append(
+            context_blocks.append(
                 f"[Section {sec_num}: {title} (Page {page_num})]\n"
-                f"Summary: {summary}\n"
-                f"Original Text: {orig_text}\n"
+                f"Summary: {plain_summary}\n"
+                f"Original Text: {orig_text}"
             )
 
             citations.append(
                 CitationDetail(
                     section_number=str(sec_num),
                     title=str(title),
-                    page_number=int(page_num),
+                    page_number=int(page_num or 1),
                     score=ctx.get("score"),
                     legal_category=ctx.get("legal_category"),
                     original_text=(
-                        orig_text[:250] + "..."
-                        if len(orig_text) > 250
-                        else orig_text
+                        orig_text[:400] + "..." if len(orig_text) > 400 else orig_text
                     ),
                 )
             )
 
-        assembled_context = (
-            "\n---\n".join(context_str_list)
-            if context_str_list
-            else "No matching legal sections found in database."
+        assembled_context = "\n---\n".join(context_blocks)
+        language_instruction = (
+            "\n\nLanguage Requirement: Respond entirely in Nepali using Devanagari script. "
+            "Translate headings and explanations naturally into clear Nepali, while keeping exact statutory section numbers."
+            if effective_lang == "ne"
+            else "\n\nLanguage Requirement: Respond in clear, plain English."
         )
 
         user_prompt = (
-            f"Question:\n{query}\n\n"
-            f"Retrieved Legal Context:\n{assembled_context}"
+            f"{retrieval_summary}\n\n"
+            f"Retrieved Legal Context:\n{assembled_context}\n\n"
+            f"User Question:\n{clean_query}"
+            f"{language_instruction}"
         )
 
-        debug_info = None
-        import time
-        start_time = time.time()
+        generation_start = time.time()
         try:
-            logger.info("Calling Groq API")
-            if not self.llm_service.api_key:
-                raise RuntimeError("GROQ_API_KEY is not set.")
             answer = await self.llm_service.generate_response(
                 system_prompt=LEGAL_RAG_SYSTEM_PROMPT,
                 user_prompt=user_prompt,
-                raise_on_error=True
+                raise_on_error=True,
+                history=normalized_history,
+                temperature=0.2,
+                max_tokens=1200,
             )
-            latency_ms = int((time.time() - start_time) * 1000)
-            logger.info("Groq response received successfully")
-            logger.info("Provider: Groq")
-            logger.info(f"Model: {self.llm_service.model}")
-            logger.info(f"Latency: {latency_ms}ms")
-            logger.info("HTTP Status: 200")
-            logger.info("Fallback: No")
-            
-            debug_info = {
-                "groq_used": True,
-                "fallback_used": False
-            }
         except Exception as e:
-            import traceback
-            logger.error("Groq API call failed")
-            logger.error(traceback.format_exc())
-            logger.warning("Using fallback synthesizer.")
-            
-            debug_info = {
-                "groq_used": False,
-                "fallback_used": True,
-                "error": str(e)
-            }
-            answer = self.llm_service._synthesize_fallback(LEGAL_RAG_SYSTEM_PROMPT, user_prompt)
+            logger.error(f"LLM generation failed: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"LLM generation failed: {str(e)}",
+            )
+        generation_time = time.time() - generation_start
 
-        # Correctly indented Citations debug print block
-        print("\n========== CITATIONS ==========")
-        print(json.dumps(
-            [citation.model_dump() for citation in citations],
-            indent=2,
-            ensure_ascii=False
-        ))
-        print("================================\n")
-
-        # If the generated answer indicates the query is unrelated, clear citations
+        answer_lower = answer.lower()
         final_citations = citations
-        final_contexts = contexts
-        
-        q_lower = query.lower()
-        is_related = any(w in q_lower for w in ["ceiling", "limit", "rent", "kut", "tenant", "tenancy", "dispute", "guthi", "lalpurja", "malpot", "land", "reform", "deed", "ownership", "prop", "inherit", "share", "survey"])
-        
-        if (
-            not is_related or
-            "does not directly relate" in answer or
-            "general statement" in answer or
-            "outside my area of expertise" in answer or
-            "specialize in Nepal's land laws" in answer
-        ):
+        final_results = results
+        if any(marker in answer_lower for marker in _OFF_TOPIC_MARKERS):
             final_citations = []
-            final_contexts = []
+            final_results = []
+
+        debug_mode = os.getenv("DEBUG", "false").lower() == "true"
+        debug_info: Optional[Dict[str, Any]] = {
+            "groq_used": True,
+            "fallback_used": False,
+            "model": self.llm_service.model,
+            "retrieval_source": retrieval_source,
+        }
+        if debug_mode:
+            debug_info.update({
+                "retrieval_time": float(retrieval_time),
+                "generation_time": float(generation_time),
+                "retrieved_section_ids": [str(ctx.get("id") or ctx.get("section_number", "")) for ctx in results],
+                "prompt_length": int(len(user_prompt)),
+                "number_of_citations": int(len(final_citations)),
+            })
 
         return ChatResponse(
-            query=query,
+            query=clean_query,
             answer=answer,
             citations=final_citations,
-            context_used=final_contexts,
+            context_used=final_results,
             debug_info=debug_info,
+        )
+
+    async def answer_query(
+        self,
+        query: str,
+        top_k: int = 5,
+        legal_category: Optional[str] = None,
+        history: Optional[List[Any]] = None,
+        language: Optional[str] = "en",
+    ) -> ChatResponse:
+        """Executes the unified RAG workflow."""
+        return await self.run_rag_pipeline(
+            query=query,
+            history=history,
+            top_k=top_k,
+            legal_category=legal_category,
+            language=language,
         )
 
     async def ask_query(
         self,
         query: str,
-        history: Optional[List[Dict[str, Any]]] = None
-    ) -> Dict[str, Any]:
-        """
-        Executes the specialized ask RAG pipeline with step-by-step logging and fallback.
-        """
-        # Step 1: Log Received question
-        logger.info("Received question")
-
-        # Step 2: Generate embedding
-        logger.info("Generating embedding...")
-        try:
-            query_vector = self.embedding_service.encode(query)
-        except Exception as e:
-            logger.error(f"Embedding generation failed: {e}")
-            raise HTTPException(
-                status_code=500,
-                detail="Embedding generation failed."
-            )
-
-        # Step 3: Search Qdrant
-        logger.info("Searching Qdrant...")
-        results = []
-        qdrant_failed = False
-        try:
-            results = self._execute_vector_search(query_vector, top_k=5, query_filter=None)
-        except Exception as e:
-            logger.error(f"Qdrant vector search failed: {e}")
-            qdrant_failed = True
-
-        # Step 4: Fallback search if zero vector matches or Qdrant failed
-        if not results or qdrant_failed:
-            if qdrant_failed:
-                logger.info("Attempting fallback text search...")
-            else:
-                logger.warning("No vector matches found")
-                logger.info("Attempting fallback text search...")
-            
-            try:
-                fallback_sections = self.legal_service.search_sections_text(query, top_k=5)
-                results = []
-                for sec in fallback_sections:
-                    results.append({
-                        "id": getattr(sec, "id", ""),
-                        "section_number": getattr(sec, "section_number", ""),
-                        "title": getattr(sec, "title", ""),
-                        "page_number": getattr(sec, "page_number", 1),
-                        "original_text": getattr(sec, "original_text", ""),
-                        "plain_summary": getattr(sec, "plain_summary", ""),
-                        "legal_category": getattr(sec, "legal_category", ""),
-                        "score": 0.85
-                    })
-            except Exception as e:
-                logger.error(f"Fallback text search failed: {e}")
-
-        # Check if no legal sections exist
-        if not results:
-            logger.warning("No legal sections found in both vector and text searches.")
-            raise HTTPException(
-                status_code=404,
-                detail="No relevant legal provisions found."
-            )
-
-        logger.info(f"Retrieved {len(results)} sections")
-
-        # Step 5: Construct RAG prompt
-        logger.info("Building prompt...")
-        context_blocks = []
-        citations = []
-        for ctx in results:
-            sec_num = ctx.get("section_number", "")
-            title = ctx.get("title", "")
-            orig_text = ctx.get("original_text", "")
-            page_num = ctx.get("page_number", 1)
-
-            context_blocks.append(
-                f"Context\n"
-                f"Section Number: {sec_num}\n"
-                f"Title: {title}\n"
-                f"Original Text: {orig_text}"
-            )
-
-            citations.append({
-                "section_number": str(sec_num),
-                "title": str(title),
-                "page_number": int(page_num),
-                "score": ctx.get("score"),
-                "legal_category": ctx.get("legal_category"),
-                "original_text": orig_text
-            })
-
-        assembled_context = "\n---\n".join(context_blocks)
-
-        user_prompt = (
-            "Context\n"
-            f"{assembled_context}\n\n"
-            "Question\n"
-            f"{query}\n\n"
-            "Instructions\n"
-            "Explain in simple language.\n"
-            "Identify:\n"
-            "• Rights\n"
-            "• Responsibilities\n"
-            "• Relevant authority\n"
-            "• Recommended next step\n\n"
-            "Never invent laws.\n"
-            "Only answer using the provided context.\n"
-            "If context is insufficient,\n"
-            "explicitly state that."
+        history: Optional[List[Dict[str, Any]]] = None,
+        top_k: int = 5,
+        legal_category: Optional[str] = None,
+        language: Optional[str] = "en",
+    ) -> ChatResponse:
+        """Alias executing the same unified RAG workflow."""
+        return await self.run_rag_pipeline(
+            query=query,
+            history=history,
+            top_k=top_k,
+            legal_category=legal_category,
+            language=language,
         )
-
-        # Step 6: Send to Gemini
-        logger.info("Calling Gemini...")
-        try:
-            answer = await self.llm_service.generate_response(
-                system_prompt=LEGAL_RAG_SYSTEM_PROMPT,
-                user_prompt=user_prompt,
-                raise_on_error=True
-            )
-        except Exception as e:
-            logger.error(f"LLM generation failed: {e}")
-            raise HTTPException(
-                status_code=500,
-                detail="LLM generation failed."
-            )
-
-        # Step 7 / 8: Format output
-        logger.info("Returning response")
-        return {
-            "query": query,
-            "answer": answer,
-            "citations": citations,
-            "context_used": results,
-            "prompt_length": len(user_prompt),
-            "retrieved_section_ids": [str(ctx.get("id") or ctx.get("section_number", "")) for ctx in results]
-        }
-
 
     async def analyze_ocr_document(self, extracted_text: str) -> str:
         """
@@ -479,15 +473,20 @@ class RAGService:
         Analyzes raw text, detects language, highlights rights/responsibilities,
         and cites relevant Articles of the Constitution of Nepal.
         """
-        land_keywords = ["land", "ceiling", "tenancy", "moha", "kitta", "lalpurja", "malpot", "plot", "कित्ता", "जग्गा", "भूमि"]
+        land_keywords = [
+            "land", "ceiling", "tenancy", "moha", "kitta", "lalpurja",
+            "malpot", "plot", "कित्ता", "जग्गा", "भूमि"
+        ]
         t_lower = extracted_text.lower()
         concerns_land = any(w in t_lower for w in land_keywords)
 
         system_prompt = OCR_DOCUMENT_ANALYSIS_PROMPT
         if concerns_land:
             try:
-                retrieved = await self.retrieve_context(query=extracted_text, top_k=2)
-                context_hint = "\n".join([f"Section {c.get('section_number')}: {c.get('title')}\n{c.get('plain_summary')}" for c in retrieved])
+                retrieved, _ = await self.retrieve_context(query=extracted_text[:1000], top_k=2)
+                context_hint = "\n".join(
+                    [f"Section {c.get('section_number')}: {c.get('title')}\n{c.get('plain_summary')}" for c in retrieved]
+                )
                 user_prompt = (
                     f"Uploaded Document Text:\n{extracted_text}\n\n"
                     f"Additional Land Context Hint:\n{context_hint}"
@@ -498,13 +497,13 @@ class RAGService:
             user_prompt = f"Uploaded Document Text:\n{extracted_text}"
 
         try:
-            logger.info("Calling Groq/Gemini for OCR Document Analysis...")
+            logger.info("Calling Groq for OCR Document Analysis...")
             if not self.llm_service.api_key:
                 raise RuntimeError("GROQ_API_KEY is not set.")
             answer = await self.llm_service.generate_response(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
-                raise_on_error=True
+                raise_on_error=True,
             )
         except Exception as e:
             logger.error(f"OCR Document Analysis failed: {e}")
