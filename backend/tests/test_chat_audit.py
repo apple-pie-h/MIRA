@@ -15,9 +15,10 @@ def test_startup_verify_groq_success():
         mock_post.return_value.status_code = 200
 
         with patch("app.core.config.settings.GROQ_API_KEY", "dummy_key"):
-            import asyncio
-            result = asyncio.run(verify_groq_connection())
-            assert result is True
+            with patch("app.core.config.settings.GROQ_MODEL", "openai/gpt-oss-120b"):
+                import asyncio
+                result = asyncio.run(verify_groq_connection())
+                assert result is True
 
 
 def test_startup_verify_groq_failure():
@@ -25,9 +26,10 @@ def test_startup_verify_groq_failure():
         mock_post.return_value.status_code = 403
 
         with patch("app.core.config.settings.GROQ_API_KEY", "dummy_key"):
-            import asyncio
-            result = asyncio.run(verify_groq_connection())
-            assert result is False
+            with patch("app.core.config.settings.GROQ_MODEL", "openai/gpt-oss-120b"):
+                import asyncio
+                result = asyncio.run(verify_groq_connection())
+                assert result is False
 
 
 @patch("app.services.llm_service.LLMService.generate_response", new_callable=AsyncMock)

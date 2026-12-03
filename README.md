@@ -165,6 +165,8 @@ MIRA/
 │   │   ├── test_chat_audit.py
 │   │   ├── test_rag_consistency.py
 │   │   └── test_tesseract.py
+│   ├── Dockerfile
+│   ├── constraints.txt
 │   ├── .env.example
 │   ├── README.md
 │   └── requirements.txt
@@ -228,6 +230,8 @@ cp -n .env.example .env     # Creates .env only if it does not already exist
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
+The `requirements.txt` entry `torch>=2.2.0` alone does not guarantee a CPU-only PyTorch installation for local development. The Render Docker build installs `torch==2.14.1+cpu` and applies `backend/constraints.txt` when installing the remaining requirements; use that Docker build when you need the same pinned CPU-only setup locally.
+
 OpenAPI docs will be available at `http://localhost:8000/docs`.
 
 ### 2. Frontend Installation and Startup
@@ -263,6 +267,7 @@ Open `http://localhost:5173` in your browser.
 | `LOG_LEVEL` | No | `INFO` | Logging level |
 | `DEBUG` | No | `false` | Adds timing/prompt metrics to `/api/v1/ask` |
 | `TESSERACT_PATH` | No | Auto-detected | Optional explicit path to `tesseract` binary |
+| `OCR_LANGUAGES` | No | `eng` | Tesseract language codes joined by `+`; Render sets `eng+nep` for English and Nepali |
 | `DATABASE_URL` | No | Local PostgreSQL URL | Optional persistence; not needed for RAG/chat |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT` | No | Local host / `mira_db`; password unset | Used only when configuring optional PostgreSQL persistence |
 
@@ -298,6 +303,8 @@ The script creates the collection only if it is missing, validates an existing c
 ### 3. Render backend
 
 Connect the repository to Render and create a Blueprint using [`render.yaml`](render.yaml). It selects `backend` as root and uses the Dockerfile there. Docker is needed because Render’s documented native Python runtime does not include Tesseract, Nepali trained data, or Poppler. The Docker image installs Tesseract (`eng` + `nep`) and Poppler for `pdf2image`; PyMuPDF remains the PDF rendering fallback.
+
+The Docker build installs CPU-only PyTorch `torch==2.14.1+cpu` from the PyTorch CPU wheel index. It uses `backend/constraints.txt` during the requirements installation to keep that exact CPU build, runs `pip check`, and verifies that CUDA is unavailable. This avoids CUDA-related PyTorch dependency overhead; it does not guarantee that the application fits Render’s 512 MB free-instance memory limit.
 
 The image starts Uvicorn on Render’s `$PORT` (defaulting to `10000`), equivalent to `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. The health check is `/health`. In Render’s environment settings add:
 
@@ -397,6 +404,7 @@ npm run lint
 - **Groq errors / rate limits:** Check `GROQ_API_KEY` and `/health/llm`.
 - **OCR unavailable on Linux/Render:** Ensure the `tesseract-ocr` system package is installed in the container/OS if OCR uploads are required in production.
 - **Slow first request on Render:** Render free/starter instances spin down when idle, and `BAAI/bge-small-en-v1.5` loads on first embedding call.
+- **Render memory limit:** CPU-only PyTorch reduces CUDA-related dependency overhead, but does not guarantee the application fits the free instance’s 512 MB RAM limit. Check actual deployment memory usage.
 - **Qdrant reports incompatible configuration:** Confirm the collection has 384-dimensional Cosine vectors. Do not delete/recreate a populated collection to silence the warning; plan and validate any migration separately.
 
 ---

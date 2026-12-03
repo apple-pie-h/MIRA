@@ -236,9 +236,6 @@ def verify_ocr_installation() -> Dict[str, Any]:
     finally:
         pytesseract.pytesseract.tesseract_cmd = orig_cmd
 
-# Run verification on import
-configure_and_verify_tesseract()
-
 SUPPORTED_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tiff", ".bmp", ".webp"}
 SUPPORTED_EXTENSIONS = SUPPORTED_IMAGE_EXTENSIONS | {".pdf"}
 

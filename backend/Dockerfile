@@ -14,8 +14,14 @@ RUN apt-get update \
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt constraints.txt ./
+RUN pip install --no-cache-dir \
+    --index-url https://download.pytorch.org/whl/cpu \
+    --extra-index-url https://pypi.org/simple \
+    "torch==2.14.1+cpu"
+RUN pip install --no-cache-dir -r requirements.txt -c constraints.txt \
+    && pip check \
+    && python -c "import torch; assert torch.version.cuda is None; assert not torch.cuda.is_available(); print(f'CPU-only PyTorch {torch.__version__} verified')"
 
 COPY . .
 

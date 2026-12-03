@@ -2,14 +2,14 @@
 Embedding generation service using sentence-transformers (BAAI/bge-small-en-v1.5).
 """
 
+from threading import Lock
 from typing import List, Union
-import numpy as np
-from sentence_transformers import SentenceTransformer
 from app.core.config import settings
 from app.core.constants import VECTOR_SIZE
 from app.core.logging import logger
 
 _model_instance = None
+_model_lock = Lock()
 
 
 class EmbeddingService:
@@ -19,10 +19,13 @@ class EmbeddingService:
 
     def __init__(self, model_name: str = settings.EMBEDDING_MODEL_NAME):
         global _model_instance
-        if _model_instance is None:
-            logger.info(f"Loading SentenceTransformer model: {model_name}")
-            _model_instance = SentenceTransformer(model_name)
-        self.model = _model_instance
+        with _model_lock:
+            if _model_instance is None:
+                logger.info(f"Loading SentenceTransformer model: {model_name}")
+                from sentence_transformers import SentenceTransformer
+
+                _model_instance = SentenceTransformer(model_name, device="cpu")
+            self.model = _model_instance
         dimension = self.model.get_sentence_embedding_dimension()
         if dimension != VECTOR_SIZE:
             raise RuntimeError(

@@ -1,6 +1,9 @@
 import asyncio
 import os
 import sys
+import time
+import types
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -12,6 +15,7 @@ sys.path.append(os.path.abspath(os.path.dirname(os.path.dirname(__file__))))
 from app.core.config import Settings, settings
 from app.core.constants import VECTOR_SIZE
 from app.database.qdrant import check_qdrant_health
+from app.services import embedding_service
 from app.services.llm_service import GroqProvider, LLMService
 from knowledge_base.scripts import upload_qdrant
 
@@ -132,3 +136,28 @@ def test_qdrant_health_marks_empty_collection_degraded():
 
     assert health["status"] == "empty_collection"
     assert health["compatible"] is True
+
+
+def test_embedding_model_initialization_is_thread_safe_and_cpu_only():
+    calls = []
+
+    class FakeSentenceTransformer:
+        def __init__(self, model_name, device):
+            calls.append((model_name, device))
+            time.sleep(0.02)
+
+        def get_sentence_embedding_dimension(self):
+            return VECTOR_SIZE
+
+    fake_module = types.ModuleType("sentence_transformers")
+    fake_module.SentenceTransformer = FakeSentenceTransformer
+
+    with patch.object(embedding_service, "_model_instance", None):
+        with patch.dict(sys.modules, {"sentence_transformers": fake_module}):
+            with ThreadPoolExecutor(max_workers=8) as executor:
+                services = list(
+                    executor.map(lambda _: embedding_service.EmbeddingService(), range(16))
+                )
+
+    assert calls == [(settings.EMBEDDING_MODEL_NAME, "cpu")]
+    assert all(service.model is services[0].model for service in services)

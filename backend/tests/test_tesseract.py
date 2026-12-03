@@ -12,7 +12,8 @@ from app.main import app
 
 def test_upload_flow():
     client = TestClient(app)
-    from app.services.ocr.extract import verify_ocr_installation
+    from app.services.ocr.extract import configure_and_verify_tesseract, verify_ocr_installation
+    configure_and_verify_tesseract()
     diagnostics = verify_ocr_installation()
     
     # Create a dummy image
