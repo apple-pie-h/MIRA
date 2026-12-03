@@ -22,9 +22,9 @@ MIRA is an AI-powered legal information assistant for citizens of Nepal. It uses
 14. [Troubleshooting](#troubleshooting)
 15. [Demo Legal Advisor Disclaimer](#demo-legal-advisor-disclaimer)
 16. [Known Limitations](#known-limitations)
-17. [🔮 Future Improvements](#-future-improvements)
-18. [👥 Team--contributors](#-team--contributors)
-19. [📚 Acknowledgments--references](#-acknowledgments--references)
+17. [Future Improvements](#-future-improvements)
+18. [Team--contributors](#-team--contributors)
+19. [Acknowledgments--references](#-acknowledgments--references)
 
 ---
 
@@ -418,13 +418,13 @@ MIRA provides educational legal information and procedural guidance only. It doe
 - Live Render, Vercel, Qdrant Cloud, and Groq production integration requires valid live credentials and deployed services.
 - [`backend/knowledge_base/processed/metadata.json`](backend/knowledge_base/processed/metadata.json) retains its original `created_by` attribution as historical provenance; the active knowledge-base build script now writes MIRA attribution for future builds.
 
-## 🔮 Future Improvements
+## Future Improvements
 
 - **Local Offline Translation**: Support offline translations for scenarios with no internet connectivity.
 - **Handwritten OCR Recognition**: Integrate advanced models to recognize hand-drafted Nepali deeds common in rural registries.
 - **Real-time Audio Input**: Support microphone speech-to-text queries directly from the chat interface.
 
-## 👥 Team / Contributors
+## Team / Contributors
 
 Built for the CodeFest Hackathon:
 
@@ -434,7 +434,7 @@ Team Soil Avengers
 - **Rebika Parajuli**
 - **Anjal Poudel**
 
-## 📚 Acknowledgments & References
+## Acknowledgments & References
 
 - **Nepal Law Commission**: Baseline publisher of Nepalese legal documents.
 - **Lands Act, 2021 (1964)**: Reference legislation for our retrieval dataset.
