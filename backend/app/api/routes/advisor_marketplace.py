@@ -15,9 +15,10 @@ async def list_advisors(
     service: AdvisorMarketplaceService = Depends(get_advisor_service)
 ):
     """
-    Returns available legal advisors specializing in Nepal land-related matters.
+    Returns fictional demonstration advisor profiles for Nepal land-law topics.
 
-    **Note:** This endpoint currently serves mock data for demonstration purposes.
+    **Disclaimer:** Demo Profiles – These profiles are fictional and provided for demonstration purposes only.
+    They do not represent real or verified legal professionals.
     """
     return service.query_advisors(
         district=district,

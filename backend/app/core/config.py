@@ -3,7 +3,7 @@ Configuration management for BhumiSetu using Pydantic Settings.
 """
 
 import os
-from typing import Optional
+from typing import List, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,14 +18,13 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
-    PROJECT_NAME: str = "BhumiSetu - AI Land Rights Platform"
+    PROJECT_NAME: str = "MIRA - AI Legal Information Platform"
     ENVIRONMENT: str = "development"
     LOG_LEVEL: str = "INFO"
 
-    # Qdrant configuration
-    QDRANT_URL: str
-    QDRANT_API_KEY: str
-
+    # Qdrant Cloud configuration
+    QDRANT_URL: Optional[str] = None
+    QDRANT_API_KEY: Optional[str] = None
     QDRANT_COLLECTION: str = "land_act"
 
     # LLM configuration
@@ -33,6 +32,7 @@ class Settings(BaseSettings):
     GROQ_API_KEY: Optional[str] = None
     OPENAI_API_KEY: Optional[str] = None
     GROQ_MODEL: str = "llama-3.3-70b-versatile"
+    LLM_MODEL: Optional[str] = None
 
     # Embedding configuration
     EMBEDDING_MODEL_NAME: str = "BAAI/bge-small-en-v1.5"
@@ -52,8 +52,30 @@ class Settings(BaseSettings):
     # OCR configuration
     TESSERACT_PATH: Optional[str] = None
 
-    # CORS configuration (comma-separated list of allowed origins)
-    CORS_ORIGINS: str = "*"
+    # CORS configuration (comma-separated list of allowed origins, plus optional regex for preview domains)
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    CORS_ORIGIN_REGEX: Optional[str] = None
+
+    @property
+    def effective_groq_model(self) -> str:
+        """Returns configured Groq model name, honoring LLM_MODEL if GROQ_MODEL is left at default."""
+        if self.LLM_MODEL and self.GROQ_MODEL == "llama-3.3-70b-versatile":
+            return self.LLM_MODEL
+        return self.GROQ_MODEL
+
+    def get_cors_origins(self) -> List[str]:
+        """
+        Parses comma-separated CORS_ORIGINS into a clean list without trailing slashes.
+        Never permits unrestricted '*' in production; falls back to local dev origins in development.
+        """
+        origins = []
+        for origin in self.CORS_ORIGINS.split(","):
+            cleaned = origin.strip().rstrip("/")
+            if cleaned and cleaned != "*":
+                origins.append(cleaned)
+        if not origins and self.ENVIRONMENT.strip().lower() != "production":
+            return ["http://localhost:5173", "http://127.0.0.1:5173"]
+        return origins
 
 
 settings = Settings()

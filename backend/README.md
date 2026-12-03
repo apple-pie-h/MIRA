@@ -1,6 +1,6 @@
-# BhumiSetu Backend - Tesseract OCR Configuration
+# MIRA Backend - Tesseract OCR Configuration
 
-This repository contains the backend services for BhumiSetu. It uses Tesseract OCR to extract text from images and PDF files during document uploads.
+This repository contains the backend services for MIRA. It uses Tesseract OCR to extract text from images and PDF files during document uploads.
 
 ## Tesseract OCR Installation
 

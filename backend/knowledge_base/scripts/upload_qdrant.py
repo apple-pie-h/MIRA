@@ -1,77 +1,93 @@
 """
 TASK 5: upload_qdrant.py
 
-Creates a Qdrant collection named 'land_act' and uploads points containing vector embeddings and full section metadata.
+Creates or updates a Qdrant Cloud collection (default: 'land_act') and uploads
+points containing 384-dim BAAI/bge-small-en-v1.5 vector embeddings and full section metadata.
 
-Metadata payload fields:
-- id
-- section_number
-- title
-- page_number
-- keywords
-- legal_category
-- plain_summary
-- original_text
-- citations
+Usage:
+    python knowledge_base/scripts/upload_qdrant.py
+    python knowledge_base/scripts/upload_qdrant.py --recreate
+
+Environment variables (loaded from backend/.env if present):
+    QDRANT_URL
+    QDRANT_API_KEY
+    QDRANT_COLLECTION (default: land_act)
 """
 
+import argparse
 import os
 import json
 import pickle
 from typing import Dict, Any, List
+from dotenv import load_dotenv
 from qdrant_client import QdrantClient
 from qdrant_client.models import PointStruct, VectorParams, Distance
+
+load_dotenv()
 
 PROCESSED_DIR = os.path.join("knowledge_base", "processed")
 INPUT_LAND_ACT_JSON = os.path.join(PROCESSED_DIR, "land_act.json")
 INPUT_EMBEDDINGS_PKL = os.path.join(PROCESSED_DIR, "embeddings.pkl")
 
-COLLECTION_NAME = "land_act"
+COLLECTION_NAME = os.getenv("QDRANT_COLLECTION", "land_act")
 VECTOR_SIZE = 384
-QDRANT_PATH = "./qdrant_db"
 
 
 def connect_qdrant() -> QdrantClient:
     """
-    Establishes connection to Qdrant local disk directory or server.
-
-    Returns:
-        QdrantClient: Active client instance.
+    Establishes connection to Qdrant Cloud using QDRANT_URL and QDRANT_API_KEY.
     """
-    os.makedirs(QDRANT_PATH, exist_ok=True)
-    try:
-        client = QdrantClient(path=QDRANT_PATH)
-        print(f"[upload_qdrant] Connected to local Qdrant database at: {QDRANT_PATH}")
-        return client
-    except Exception as e:
-        print(f"[upload_qdrant] Local path connection issue ({e}). Initializing in-memory Qdrant client.")
-        return QdrantClient(":memory:")
+    qdrant_url = (os.getenv("QDRANT_URL") or "").strip()
+    qdrant_api_key = (os.getenv("QDRANT_API_KEY") or "").strip()
+
+    if not qdrant_url or "your-qdrant" in qdrant_url.lower():
+        raise RuntimeError("QDRANT_URL is not set to a valid Qdrant Cloud cluster URL.")
+    if not qdrant_api_key or "your-qdrant" in qdrant_api_key.lower():
+        raise RuntimeError("QDRANT_API_KEY is not set to a valid Qdrant Cloud API key.")
+
+    client = QdrantClient(url=qdrant_url, api_key=qdrant_api_key, timeout=30.0)
+    client.get_collections()
+    print(f"[upload_qdrant] Connected to Qdrant Cloud ({qdrant_url}).")
+    return client
 
 
 def upload_sections_to_qdrant(
     client: QdrantClient,
     sections: List[Dict[str, Any]],
-    embeddings_map: Dict[str, Dict[str, List[float]]]
+    embeddings_map: Dict[str, Dict[str, List[float]]],
+    recreate: bool = False,
 ) -> None:
     """
-    Creates/recreates collection 'land_act' and uploads point vectors and payload metadata.
-
-    Args:
-        client: Active QdrantClient.
-        sections: List of section dicts from land_act.json.
-        embeddings_map: Pickled embeddings map.
+    Creates the Qdrant Cloud collection if missing (or recreates only if recreate=True)
+    and upserts point vectors and payload metadata.
     """
     collections = [c.name for c in client.get_collections().collections]
 
     if COLLECTION_NAME in collections:
-        print(f"[upload_qdrant] Collection '{COLLECTION_NAME}' already exists. Recreating collection...")
-        client.delete_collection(COLLECTION_NAME)
-
-    client.create_collection(
-        collection_name=COLLECTION_NAME,
-        vectors_config=VectorParams(size=VECTOR_SIZE, distance=Distance.COSINE)
-    )
-    print(f"[upload_qdrant] Created collection '{COLLECTION_NAME}' (size={VECTOR_SIZE}, Cosine distance).")
+        if recreate:
+            print(f"[upload_qdrant] --recreate passed. Recreating collection '{COLLECTION_NAME}'...")
+            client.delete_collection(COLLECTION_NAME)
+            client.create_collection(
+                collection_name=COLLECTION_NAME,
+                vectors_config=VectorParams(size=VECTOR_SIZE, distance=Distance.COSINE),
+            )
+            print(f"[upload_qdrant] Created collection '{COLLECTION_NAME}' (size={VECTOR_SIZE}, Cosine distance).")
+        else:
+            info = client.get_collection(COLLECTION_NAME)
+            existing_size = getattr(getattr(getattr(info, "config", None), "params", None), "vectors", None)
+            vec_size = getattr(existing_size, "size", None)
+            if vec_size is not None and vec_size != VECTOR_SIZE:
+                raise RuntimeError(
+                    f"Existing collection '{COLLECTION_NAME}' has vector size {vec_size}, "
+                    f"expected {VECTOR_SIZE}. Pass --recreate to rebuild it."
+                )
+            print(f"[upload_qdrant] Using existing collection '{COLLECTION_NAME}' (upserting points)...")
+    else:
+        client.create_collection(
+            collection_name=COLLECTION_NAME,
+            vectors_config=VectorParams(size=VECTOR_SIZE, distance=Distance.COSINE),
+        )
+        print(f"[upload_qdrant] Created collection '{COLLECTION_NAME}' (size={VECTOR_SIZE}, Cosine distance).")
 
     points = []
     for idx, s in enumerate(sections):
@@ -85,6 +101,9 @@ def upload_sections_to_qdrant(
             print(f"[upload_qdrant] Warning: Missing vector for {sec_id}. Skipping.")
             continue
 
+        if len(vector) != VECTOR_SIZE:
+            raise ValueError(f"Vector dimension mismatch for {sec_id}: got {len(vector)}, expected {VECTOR_SIZE}")
+
         payload = {
             "id": sec_id,
             "section_number": str(s.get("section_number")),
@@ -94,24 +113,31 @@ def upload_sections_to_qdrant(
             "legal_category": str(s.get("legal_category")),
             "plain_summary": str(s.get("plain_summary")),
             "original_text": str(s.get("original_text")),
-            "citations": s.get("citations", [])
+            "citations": s.get("citations", []),
         }
 
         points.append(PointStruct(
-            id=idx + 1,  # Numeric point ID
+            id=idx + 1,
             vector=vector,
-            payload=payload
+            payload=payload,
         ))
 
     client.upsert(
         collection_name=COLLECTION_NAME,
-        points=points
+        points=points,
     )
     print(f"[upload_qdrant] Successfully uploaded {len(points)} points to collection '{COLLECTION_NAME}'.")
 
 
 def main():
-    """Main execution entry point for upload_qdrant.py."""
+    parser = argparse.ArgumentParser(description="Upload Lands Act embeddings to Qdrant Cloud.")
+    parser.add_argument(
+        "--recreate",
+        action="store_true",
+        help="Delete and recreate the collection before uploading (use with caution in production).",
+    )
+    args = parser.parse_args()
+
     if not os.path.exists(INPUT_LAND_ACT_JSON):
         raise FileNotFoundError(f"Input file '{INPUT_LAND_ACT_JSON}' missing.")
 
@@ -125,7 +151,7 @@ def main():
         embeddings_map = pickle.load(f)
 
     client = connect_qdrant()
-    upload_sections_to_qdrant(client, sections, embeddings_map)
+    upload_sections_to_qdrant(client, sections, embeddings_map, recreate=args.recreate)
 
 
 if __name__ == "__main__":

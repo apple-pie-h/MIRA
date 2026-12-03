@@ -7,6 +7,7 @@ import {
 
 import Sidebar from "../components/Layout/Sidebar";
 import ChatInterface from "../components/Chat/ChatInterface";
+import FloatingChatbot from "../components/Chat/FloatingChatbot";
 import UploadBox from "../components/Upload/UploadBox";
 import OcrResult from "../components/OCR/OcrResult";
 import DocumentScore from "../components/OCR/DocumentScore";
@@ -112,16 +113,6 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode, lang, to
     setCurrentClarityScore(doc.clarity_score || null);
     setCurrentIntegrityChecks(doc.integrity_checks || []);
     setActiveSection("upload");
-  };
-
-  const handleQuickQuestion = (q) => {
-    const chatInput = document.querySelector("form input[type='text']");
-    if (chatInput) {
-      chatInput.value = q;
-      const event = new Event("input", { bubbles: true });
-      chatInput.dispatchEvent(event);
-    }
-    handleNavigate("chat");
   };
 
   const markAllRead = () => {
@@ -275,8 +266,8 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode, lang, to
                     </h2>
                     <p className="text-stone-500 dark:text-stone-400 text-sm max-w-md">
                       {lang === "en" 
-                        ? "Upload civic deeds, notices, or contracts to simplify them, query the Land Law RAG Assistant, or consult certified local advocates."
-                        : "नागरिक लिखत, सूचना वा सम्झौताहरू सरलीकरण गर्न अपलोड गर्नुहोस्, भूमि कानून RAG सहायकलाई सोध्नुहोस्, वा प्रमाणित कानूनी सल्लाहकारहरूसँग परामर्श गर्नुहोस्।"}
+                        ? "Upload civic deeds, notices, or contracts to simplify them, query the Land Law RAG Assistant, or explore demo legal advisor profiles."
+                        : "नागरिक लिखत, सूचना वा सम्झौताहरू सरलीकरण गर्न अपलोड गर्नुहोस्, भूमि कानून RAG सहायकलाई सोध्नुहोस्, वा नमूना सल्लाहकार प्रोफाइलहरू हेर्नुहोस्।"}
                     </p>
                   </div>
 
@@ -434,17 +425,8 @@ export default function Dashboard({ onLogout, darkMode, toggleDarkMode, lang, to
         </main>
       </div>
 
-      {/* Floating Action Button (FAB) Bottom Right */}
-      <div className="fixed bottom-6 right-6 z-40">
-        <button
-          onClick={() => handleNavigate("chat")}
-          className="p-4 bg-primary hover:bg-primary-hover text-white rounded-full shadow-lg shadow-primary/30 transition-transform duration-200 hover:scale-105 flex items-center space-x-2"
-          title="Open AI Chat Assistant"
-        >
-          <MessageSquare className="h-5 w-5" />
-          <span className="text-xs font-bold pr-1 hidden sm:inline">Ask AI</span>
-        </button>
-      </div>
+      {/* Floating AI Chatbot Bottom Right */}
+      <FloatingChatbot lang={lang} hidden={activeSection === "chat"} />
 
       {/* Mobile Drawer Menu Sidebar Overlay */}
       <AnimatePresence>

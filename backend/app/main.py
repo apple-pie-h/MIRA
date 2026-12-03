@@ -2,6 +2,7 @@
 Main FastAPI Application Entrypoint for BhumiSetu AI Land Rights Platform.
 """
 
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -16,7 +17,7 @@ from app.api.exceptions import (
     global_exception_handler
 )
 from app.database.postgres import init_db
-from app.database.qdrant import ensure_collection_exists
+from app.database.qdrant import ensure_collection_exists, check_qdrant_health
 from app.services.ocr.extract import (
     configure_and_verify_tesseract,
     get_expected_tesseract_path,
@@ -34,11 +35,11 @@ async def lifespan(app: FastAPI):
     # Initialize Postgres DB tables if available
     await init_db()
 
-    # Ensure Qdrant collection is prepared
+    # Verify Qdrant Cloud collection
     try:
         ensure_collection_exists()
     except Exception as e:
-        logger.warning(f"Qdrant startup check warning: {e}")
+        logger.warning(f"Qdrant Cloud startup check warning: {e}")
 
     # Ensure Tesseract OCR is detected and configured
     try:
@@ -72,8 +73,8 @@ async def lifespan(app: FastAPI):
 
     # Ensure Groq is detected and configured
     try:
-        from app.services.llm_service import verify_groq_installation
-        await verify_groq_installation()
+        from app.services.llm_service import verify_groq_connection
+        await verify_groq_connection()
     except Exception as g_err:
         logger.error(f"Error validating Groq during startup: {g_err}")
 
@@ -91,15 +92,18 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# CORS middleware configuration
-origins = [origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()]
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS middleware configuration (no unrestricted '*' with credentials)
+origins = settings.get_cors_origins()
+cors_kwargs = {
+    "allow_origins": origins,
+    "allow_credentials": False,
+    "allow_methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    "allow_headers": ["*"],
+}
+if settings.CORS_ORIGIN_REGEX:
+    cors_kwargs["allow_origin_regex"] = settings.CORS_ORIGIN_REGEX
+
+app.add_middleware(CORSMiddleware, **cors_kwargs)
 
 # Custom performance middleware
 app.add_middleware(ProcessTimeMiddleware)
@@ -142,6 +146,31 @@ async def root_health_check():
     }
 
 
+@app.get("/health", tags=["Health Check"])
+async def health_check():
+    """
+    Comprehensive health check endpoint covering API, Qdrant Cloud, and Groq LLM configuration.
+    """
+    from app.services.llm_service import get_llm_service
+    llm_service = get_llm_service()
+    qdrant_status = check_qdrant_health()
+
+    llm_configured = bool(llm_service.provider and llm_service.api_key)
+    overall_status = "healthy" if (qdrant_status.get("status") == "connected" and llm_configured) else "degraded"
+
+    return {
+        "status": overall_status,
+        "service": settings.PROJECT_NAME,
+        "environment": settings.ENVIRONMENT,
+        "qdrant": qdrant_status,
+        "llm": {
+            "provider": llm_service.provider_name,
+            "model": llm_service.model,
+            "configured": llm_configured,
+        },
+    }
+
+
 @app.get("/health/llm", tags=["Health Check"])
 async def health_llm():
     """
@@ -153,7 +182,8 @@ async def health_llm():
     if not llm_service.provider:
         return {
             "provider": "groq",
-            "status": "fallback"
+            "model": llm_service.model,
+            "status": "unconfigured"
         }
         
     try:
@@ -170,10 +200,12 @@ async def health_llm():
     except Exception:
         return {
             "provider": "groq",
-            "status": "fallback"
+            "model": llm_service.model,
+            "status": "error"
         }
 
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    port = int(os.getenv("PORT", "8000"))
+    uvicorn.run("app.main:app", host="0.0.0.0", port=port, reload=(settings.ENVIRONMENT == "development"))

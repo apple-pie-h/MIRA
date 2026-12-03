@@ -25,6 +25,7 @@ class ChatRequest(BaseModel):
     history: Optional[List[ChatMessage]] = Field(default=[], description="Previous conversation history")
     top_k: Optional[int] = Field(default=5, ge=1, le=20, description="Number of legal context sections to retrieve")
     legal_category: Optional[str] = Field(default=None, description="Filter by legal category")
+    language: Optional[str] = Field(default="en", description="Response language code ('en' or 'ne')")
 
 
 class ChatResponse(BaseModel):
@@ -38,6 +39,9 @@ class ChatResponse(BaseModel):
 class AskRequest(BaseModel):
     query: str = Field(..., min_length=1, description="User question or legal prompt")
     history: Optional[List[Dict[str, Any]]] = Field(default=[], description="Previous conversation history")
+    top_k: Optional[int] = Field(default=5, ge=1, le=20, description="Number of legal context sections to retrieve")
+    legal_category: Optional[str] = Field(default=None, description="Filter by legal category")
+    language: Optional[str] = Field(default="en", description="Response language code ('en' or 'ne')")
 
 
 class AskResponse(BaseModel):

@@ -1,263 +1,393 @@
-# MIRA: Making Information Readable & Accessible
+# MIRA — Making Information Readable & Accessible
 
-An AI-powered civic legal assistant for citizens of Nepal. MIRA reads administrative documents, municipal notices, and contracts using Tesseract OCR, maps context to matching protections under the Constitution of Nepal, and provides Q&A guidance grounded strictly in Nepal's land laws using a Retrieval-Augmented Generation (RAG) pipeline.
-
----
-
-## 📖 Table of Contents
-1. [Problem Statement](#-problem-statement)
-2. [Solution](#-solution)
-3. [Key Features](#-key-features)
-4. [How the System Works](#-how-the-system-works)
-5. [Tech Stack](#-tech-stack)
-6. [Project Architecture & Folder Structure](#-project-architecture--folder-structure)
-7. [Setup and Installation](#-setup-and-installation)
-8. [How to Run the Project](#-how-to-run-the-project)
-9. [API Endpoints](#-api-endpoints)
-10. [Future Improvements](#-future-improvements)
-11. [Team / Contributors](#-team--contributors)
+MIRA is an AI-powered legal information assistant for citizens of Nepal. It uses Retrieval-Augmented Generation (RAG) grounded in Nepal's **Lands Act, 2021 (1964)**, Tesseract OCR for scanned document simplification and constitutional mapping, a client-side document form wizard, and a demonstration legal advisor directory.
 
 ---
 
-## 🚨 Problem Statement
-Navigating the legal landscape in Nepal presents severe hurdles for the general public due to:
-* **Language & Jargon Barriers**: Municipal notices and administrative acts are filled with complex, Sanskritized-Nepali terminology (e.g., *Moha*, *Kut*, *Lalpurja*) which is difficult for average citizens to understand.
-* **Lack of Accessible Guidance**: Identifying relevant fundamental protections under the Constitution of Nepal or resolving specific questions regarding the Lands Act, 2021 (1964) typically requires expensive consults.
-* **Complicated Document Preparation**: Drafting standard civic documents (like Property Purchase Information Forms or Tax Clearance Requests) is manual and error-prone, leading to filing rejections at municipal registration desks.
-* **LLM Hallucinations**: Standard public AI models hallucinate legal provisions without localized retrieval context, making them unreliable for legal education.
+## Table of Contents
+
+1. [Project Overview](#project-overview)
+2. [Problem Statement](#problem-statement)
+3. [Features](#features)
+4. [Technology Stack](#technology-stack)
+5. [Architecture Overview](#architecture-overview)
+6. [Project Folder Structure](#project-folder-structure)
+7. [Prerequisites](#prerequisites)
+8. [Local Development Setup](#local-development-setup)
+9. [Environment Variable Configuration](#environment-variable-configuration)
+10. [Qdrant Cloud Setup](#qdrant-cloud-setup)
+11. [Groq API Configuration](#groq-api-configuration)
+12. [Render Deployment (Backend)](#render-deployment-backend)
+13. [Vercel Deployment (Frontend)](#vercel-deployment-frontend)
+14. [CORS Configuration](#cors-configuration)
+15. [API Endpoints](#api-endpoints)
+16. [Running Tests](#running-tests)
+17. [Troubleshooting](#troubleshooting)
+18. [Demo Legal Advisor Disclaimer](#demo-legal-advisor-disclaimer)
+19. [Known Limitations](#known-limitations)
 
 ---
 
-## 💡 Solution
-**MIRA** acts as a localized legal companion to make legal information understandable and actionable for citizens:
-* **OCR & Document Simplification**: Extracts text from uploaded files using Tesseract OCR and generates simplified summaries outlining key duties, dates, and actionable next steps.
-* **Constitutional Rights Mapping**: Automatically correlates document contents with corresponding constitutional rights (e.g., Article 25 Right to Property, Article 18 Right to Equality).
-* **Grounded RAG Chatbot**: An interactive chatbot grounded strictly in a pre-indexed vector database of Nepal's Lands Act, 2021, preventing hallucinated advice.
-* **Interactive Document Services**: A step-by-step form wizard that generates standardized municipal forms ready for download in PDF format.
-* **Advisor Marketplace**: A verified registry matching local citizens with advocates filtered by district, language, and consultation mode.
+## Project Overview
+
+MIRA bridges the gap between dense Nepalese statutory language and everyday citizens. Users can:
+
+- Ask land-law questions in English or Nepali through both the **main Legal Chatbot** and the **bottom-right Floating AI Assistant**, powered by a single unified FastAPI + Qdrant Cloud + Groq RAG pipeline.
+- Upload scanned PDFs or images of civic/legal documents to extract text via **Tesseract OCR**, evaluate document completeness, simplify clauses, and highlight relevant Articles of the Constitution of Nepal.
+- Generate printable draft civic forms (Property Purchase Information Form, Tax Clearance Request Form, Buyer Ceiling Declaration Form).
+- Browse a filterable **Demo Legal Advisors** directory populated strictly with fictional demonstration profiles.
 
 ---
 
-## 🌟 Key Features
-* **Dynamic Language Switcher**: Localizes the entire user experience (landing layout, menus, dashboard counters, and chatbot prompts) between English and Nepali with a single click.
-* **No-Hallucination Guardrails**: Detects unrelated queries (e.g., general conversation or queries outside Nepalese land laws) and directs the user back to supported topics.
-* **Dynamic Citations List**: Chat references are displayed as small bubbles below the response bubble instead of cluttering the answer text.
-* **Automated PDF Generator**: Fills and formats Property Purchase Information Forms, Tax Clearance Requests, and Buyer Declarations for immediate printing.
-* **Developer Debugging Metrics**: Monitors token queries, processing latency, and vector search relevance scores.
+## Problem Statement
+
+1. **Complex Legal Terminology:** Nepalese administrative notices and land statutes use specialized terms (*Moha*, *Kut*, *Lalpurja*, *Kitta*, *Hadbandi*) that are difficult for non-specialists to interpret.
+2. **Hallucination Risk in Generic LLMs:** General-purpose AI models often fabricate statutory sections when asked about Nepali land law without grounded document retrieval.
+3. **Inaccessible Document Review:** Citizens often struggle to verify whether scanned land documents contain essential details or understand what procedural steps to follow at local Malpot / Ward offices.
 
 ---
 
-## ⚙️ How the System Works
+## Features
 
-### 1. Document Upload & OCR Simplification Pipeline
-1. The user uploads an administrative PDF/image.
-2. The backend converts pages to PIL images via `pdf2image` and runs `pytesseract` to extract raw string data.
-3. The extracted text is analyzed to detect its language and compile a summary, action items checklist, and constitutional associations.
-
-### 2. Retrieval-Augmented Generation (RAG) Chat Pipeline
-1. The user inputs a query (e.g., *"What is the land ceiling limit in Terai?"*).
-2. The query is encoded into a vector representation using the `SentenceTransformers` model.
-3. The backend queries a local `Qdrant` vector database to retrieve the top matching statutory sections from the Lands Act.
-4. The retrieved legal context is formatted alongside the user query and sent to the `Groq Cloud API` running `llama-3.3-70b-versatile`.
-5. If the Groq connection fails or is rate-limited (HTTP 429), the backend falls back to a clean, offline status message detailing the retrieved citation numbers.
-
-### 3. Document Services Wizard
-1. The user selects a document type (e.g., Property Purchase Form).
-2. The user inputs information through an interactive step-by-step form wizard.
-3. The frontend formats the data and generates a downloadable PDF file.
+- **Unified Grounded RAG Pipeline (`/api/v1/chat/` & `/api/v1/ask`):** Both the main Legal Chatbot, the floating bottom-right chatbot, and direct API callers share one canonical pipeline (`RAGService.run_rag_pipeline`) with `BAAI/bge-small-en-v1.5` embeddings, Qdrant Cloud retrieval, conversation history support, language selection (`en` / `ne`), and section citations.
+- **Floating AI Chatbot:** Responsive bottom-right chat widget accessible across the application with conversation context, loading states, duplicate-submit protection, readable error display, and inline citations.
+- **OCR Document Analyzer (`/api/v1/upload/`):** Extracts text from PDFs/images via Tesseract OCR (`pytesseract`, `pdf2image` / `pymupdf`), audits key document fields, and summarizes provisions using Groq.
+- **Bilingual UI (English / नेपाली):** Toggle interface text and AI response language without polluting vector search queries.
+- **Document Form Wizard:** Client-side multi-step wizard for generating print-ready draft forms.
+- **Demo Legal Advisors Directory (`/api/v1/advisor/`):** Filterable by district, language, specialization, and consultation mode using clearly labeled fictional demo profiles.
 
 ---
 
-## 🛠️ Tech Stack
+## Technology Stack
 
-### Backend
-* **FastAPI (0.110.0+)**: Asynchronous REST API framework.
-* **Uvicorn (0.28.0+)**: ASGI server.
-* **Pydantic v2 (2.6.0+)**: Data validation schemas and settings.
-* **PyMuPDF (1.24.0+)**: PDF text extractor.
-* **SentenceTransformers (2.5.0+)**: Local text embedding generation (`BAAI/bge-small-en-v1.5`).
-* **Qdrant Client (1.8.0+)**: Interface for vector search collection.
-* **SQLAlchemy (2.0.28+) & Asyncpg (0.29.0+)**: Persistence layer for PostgreSQL.
-* **Pytesseract (0.3.10+), Pillow, & pdf2image**: Image conversion and OCR parsing.
-* **Groq SDK (0.9.0+)**: Asynchronous LLM connection provider.
-
-### Frontend
-* **React 19 & Vite 8**: Fast modular build environment.
-* **Tailwind CSS v4**: Fluid responsive styling system.
-* **Framer Motion 12**: Smooth transition animations.
-* **React Router DOM 7**: Core page routing.
-* **Axios 1**: Client-side API requests.
+| Layer | Technology |
+| --- | --- |
+| **Frontend** | React 19, Vite 8, Tailwind CSS v4, Framer Motion, Axios, Lucide React |
+| **Backend** | Python 3.10+, FastAPI, Uvicorn, Pydantic v2 / pydantic-settings, HTTPX |
+| **Vector Database** | Qdrant Cloud (`qdrant-client`, 384-dim Cosine vectors, `land_act` collection) |
+| **Embeddings** | Sentence Transformers (`BAAI/bge-small-en-v1.5`, 384 dimensions) |
+| **LLM Provider** | Groq REST API (`llama-3.3-70b-versatile`) |
+| **OCR & PDF** | Tesseract OCR (`pytesseract`), Pillow, `pdf2image`, PyMuPDF (`pymupdf`) |
+| **Hosting** | Vercel (Frontend), Render (Backend) |
 
 ---
 
-## 🏗️ Project Architecture / Folder Structure
+## Architecture Overview
+
+```mermaid
+flowchart LR
+    User["User Browser (Desktop / Mobile)"] --> Vercel["Vercel (React + Vite SPA)"]
+    Vercel -->|"HTTPS JSON (VITE_API_BASE_URL + CORS)"| Render["Render (FastAPI + Uvicorn)"]
+    Render -->|"Encode Query (BAAI/bge-small-en-v1.5, 384d)"| Emb["SentenceTransformer Model"]
+    Render -->|"Vector Search (QDRANT_URL + QDRANT_API_KEY)"| Qdrant["Qdrant Cloud (Collection: land_act)"]
+    Render -->|"System Prompt + History + Retrieved Sections"| Groq["Groq API (llama-3.3-70b-versatile)"]
+    Render -->|"Tesseract + PyMuPDF"| OCR["OCR Document Processor"]
+    Groq --> Render
+    Qdrant --> Render
+    Render -->|"Answer + Section Citations"| Vercel
+```
+
+---
+
+## Project Folder Structure
+
 ```text
-CodeFest-Hackathon/
-├── backend/                             # Python Backend API
-│   ├── app/                             # Core Application Modules
-│   │   ├── api/                         # Endpoint Controllers & Middleware
-│   │   │   ├── routes/                  # Route Files (upload, chat, legal, voice, ask, advisor)
-│   │   │   ├── dependencies.py          # Dependency Injection (database, RAG service)
-│   │   │   ├── middleware.py            # Custom Timing Middleware
-│   │   │   └── router.py                # Main Router Registry
-│   │   │
-│   │   ├── core/                        # System Configurations
-│   │   │   ├── config.py                # Settings Validation (Pydantic-Settings)
-│   │   │   ├── logging.py               # Transmitted Activity Logger
-│   │   │   └── prompts.py               # System & RAG Prompt Templates
-│   │   │
-│   │   ├── database/                    # Database Setup
-│   │   │   ├── models.py                # SQLAlchemy Models (query_logs, document_uploads)
-│   │   │   └── postgres.py              # PostgreSQL Session Managers
-│   │   │
-│   │   ├── schemas/                     # Pydantic Schemas
-│   │   │   ├── chat.py                  # Chat request/response schemas
-│   │   │   └── document.py              # Document request/response schemas
-│   │   │
-│   │   └── services/                    # Business Logic Pipelines
-│   │       ├── ocr_service.py           # Tesseract OCR Wrapper
-│   │       ├── rag_service.py           # Qdrant Vector Search & RAG
-│   │       ├── llm_service.py           # Groq LLM client & Fallback Synthesizer
-│   │       ├── legal_service.py         # Statutory Clause Manager
-│   │       ├── citation_service.py      # Constitutional Article Indexer
-│   │       ├── speech_service.py        # Voice processing helper
-│   │       └── advisor_service.py       # Advocate directory service
-│   │
-│   ├── knowledge_base/                  # Pre-Indexed Statutory Data
-│   │   ├── processed/                   # Lands Act JSON file
-│   │   └── raw/                         # Source Land Act PDF
-│   │
-│   ├── tests/                           # Unit and integration test suites
-│   │   ├── test_chat_audit.py           # Chat fallback and response validations
-│   │   ├── test_ask.py                  # Document QA validations
-│   │   └── test_advisor_marketplace.py  # Advocate filtering tests
-│   │
-│   ├── .env.example                     # Environment Template
-│   └── requirements.txt                 # Backend Python package list
-│
-├── frontend/                            # React Web Application
-│   ├── src/                             # Core Source Directory
-│   │   ├── components/                  # Reusable UI Components
-│   │   │   ├── Advisor/                 # Advocate Grid
-│   │   │   ├── Chat/                    # AI Chat Interface
-│   │   │   ├── Common/                  # Layout Components (Sidebar, Logo, Loader)
-│   │   │   ├── Documents/               # Document Form Wizards
-│   │   │   ├── Laws/                    # Constitutional Article Badges
-│   │   │   ├── OCR/                     # OCR Text Visualizers
-│   │   │   ├── Plans/                   # MIRA Pricing Cards
-│   │   │   └── Upload/                  # Drag-and-Drop Area
-│   │   │
-│   │   ├── pages/                       # SPA Pages
-│   │   │   ├── Landing.jsx              # Static localized Homepage
-│   │   │   └── Dashboard.jsx            # Main app panel layout
-│   │   │
-│   │   ├── services/                    # Axios API connections
-│   │   ├── utils/                       # Language translation dictionaries
-│   │   └── index.css                    # Global CSS Styles
-│   │
-│   ├── package.json                     # NodeJS package configurations
-│   └── vite.config.js                   # Vite config
-│
-└── README.md                            # Main Developer Documentation
+MIRA/
+├── backend/
+│   ├── app/
+│   │   ├── api/
+│   │   │   ├── routes/
+│   │   │   │   ├── advisor.py
+│   │   │   │   ├── advisor_marketplace.py
+│   │   │   │   ├── ask.py
+│   │   │   │   ├── chat.py
+│   │   │   │   ├── legal.py
+│   │   │   │   ├── upload.py
+│   │   │   │   └── voice.py
+│   │   │   ├── dependencies.py
+│   │   │   ├── exceptions.py
+│   │   │   ├── middleware.py
+│   │   │   └── router.py
+│   │   ├── core/
+│   │   │   ├── config.py
+│   │   │   ├── constants.py
+│   │   │   ├── logging.py
+│   │   │   └── prompts.py
+│   │   ├── database/
+│   │   │   ├── models.py
+│   │   │   ├── postgres.py
+│   │   │   └── qdrant.py
+│   │   ├── schemas/
+│   │   │   ├── advisor.py
+│   │   │   ├── advisor_marketplace.py
+│   │   │   ├── chat.py
+│   │   │   ├── legal.py
+│   │   │   └── upload.py
+│   │   ├── services/
+│   │   │   ├── ocr/
+│   │   │   │   ├── __init__.py
+│   │   │   │   ├── extract.py
+│   │   │   │   └── preprocess.py
+│   │   │   ├── advisor_marketplace_service.py
+│   │   │   ├── advisor_service.py
+│   │   │   ├── citation_service.py
+│   │   │   ├── embedding_service.py
+│   │   │   ├── legal_service.py
+│   │   │   ├── llm_service.py
+│   │   │   ├── ocr_service.py
+│   │   │   ├── rag_service.py
+│   │   │   ├── roadmap_service.py
+│   │   │   └── speech_service.py
+│   │   ├── utils/
+│   │   │   ├── file_handler.py
+│   │   │   ├── helpers.py
+│   │   │   ├── parser.py
+│   │   │   └── validators.py
+│   │   └── main.py
+│   ├── knowledge_base/
+│   │   ├── processed/
+│   │   │   ├── detected_sections.json
+│   │   │   ├── embeddings.pkl
+│   │   │   ├── land_act.json
+│   │   │   ├── metadata.json
+│   │   │   └── raw_pages.json
+│   │   ├── raw/
+│   │   │   └── LandAct.pdf
+│   │   └── scripts/
+│   │       ├── build_json.py
+│   │       ├── create_embeddings.py
+│   │       ├── detect_sections.py
+│   │       ├── extract_pdf.py
+│   │       └── upload_qdrant.py
+│   ├── tests/
+│   │   ├── test_advisor_marketplace.py
+│   │   ├── test_ask.py
+│   │   ├── test_chat_audit.py
+│   │   ├── test_rag_consistency.py
+│   │   └── test_tesseract.py
+│   ├── .env.example
+│   ├── README.md
+│   └── requirements.txt
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── Advisor/AdvisorGrid.jsx
+│   │   │   ├── Chat/ChatInterface.jsx
+│   │   │   ├── Chat/ChatMessageContent.jsx
+│   │   │   ├── Chat/FloatingChatbot.jsx
+│   │   │   ├── Common/Logo.jsx
+│   │   │   ├── Common/SummaryBox.jsx
+│   │   │   ├── Dashboard/RecentDocuments.jsx
+│   │   │   ├── Documents/DocumentServices.jsx
+│   │   │   ├── Laws/RelevantLaws.jsx
+│   │   │   ├── Layout/Sidebar.jsx
+│   │   │   ├── OCR/DocumentScore.jsx
+│   │   │   ├── OCR/OcrResult.jsx
+│   │   │   ├── Plans/PricingPlans.jsx
+│   │   │   └── Upload/UploadBox.jsx
+│   │   ├── pages/
+│   │   │   ├── Dashboard.jsx
+│   │   │   └── Landing.jsx
+│   │   ├── services/api.js
+│   │   ├── utils/translations.js
+│   │   ├── App.jsx
+│   │   ├── index.css
+│   │   └── main.jsx
+│   ├── .env.example
+│   ├── index.html
+│   ├── package.json
+│   ├── vercel.json
+│   └── vite.config.js
+├── render.yaml
+└── README.md
 ```
 
 ---
 
-## 🛠️ Setup and Installation
+## Prerequisites
 
-### 1. Prerequisites
-* **Python 3.10+** (tested up to 3.14)
-* **NodeJS 18+**
-* **Tesseract OCR**: Install on your system and verify it is added to your environment `PATH`.
-
-### 2. Backend Setup
-1. Navigate to the `backend` folder:
-   ```bash
-   cd backend
-   ```
-2. Set up a virtual environment and activate it:
-   ```bash
-   python -m venv .venv
-   # Windows:
-   .venv\Scripts\activate
-   # macOS/Linux:
-   source .venv/bin/activate
-   ```
-3. Install the dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. Copy the environment variables template and configure your parameters:
-   ```bash
-   copy .env.example .env
-   ```
-   *Note: Edit `.env` to specify your `GROQ_API_KEY` for LLM support.*
-
-### 3. Frontend Setup
-1. Navigate to the `frontend` folder:
-   ```bash
-   cd ../frontend
-   ```
-2. Install package dependencies:
-   ```bash
-   npm install
-   ```
+- **Python 3.10+**
+- **Node.js 18+** and **npm**
+- **Qdrant Cloud** cluster (`QDRANT_URL` and `QDRANT_API_KEY`)
+- **Groq API Key** (`GROQ_API_KEY`)
+- **Tesseract OCR** (required for document OCR uploads; see `backend/README.md` for OS-specific installation)
 
 ---
 
-## 🚀 How to Run the Project
+## Local Development Setup
 
-### 1. Start the Backend API Server
-Navigate to the `backend` directory, activate the virtual environment, and run:
+### 1. Backend Installation and Startup
+
 ```bash
-python -m uvicorn app.main:app --reload
+cd backend
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env        # Edit .env with your Qdrant Cloud & Groq keys
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
-The interactive API documentation will be available at `http://localhost:8000/docs`.
 
-### 2. Start the Frontend Dev Server
-Navigate to the `frontend` directory and run:
+OpenAPI docs will be available at `http://localhost:8000/docs`.
+
+### 2. Frontend Installation and Startup
+
 ```bash
+cd frontend
+npm install
+cp .env.example .env.local  # Defaults to http://localhost:8000 in dev
 npm run dev
 ```
-Open `http://localhost:5173` in your browser to interact with the application.
+
+Open `http://localhost:5173` in your browser.
 
 ---
 
-## 🔌 API Endpoints
-* **`POST /api/v1/upload`**: Takes a multi-part form file, runs OCR, and extracts Simplified summaries.
-* **`POST /api/v1/chat/`**: Communicates with the RAG-grounded Lands Act Chatbot.
-* **`POST /api/v1/ask`**: Executes document analysis and maps provisions to constitutional articles.
-* **`GET /api/v1/legal/sections`**: Lists active sections of Nepal's Lands Act.
-* **`GET /api/v1/advisor/marketplace/list`**: Returns verified advocates filtered by district and language.
-* **`POST /api/v1/voice/query`**: Queries the voice assistant service layer.
+## Environment Variable Configuration
+
+### Backend (`backend/.env` / Render)
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `ENVIRONMENT` | Yes (prod) | `development` | Set to `production` on Render |
+| `QDRANT_URL` | Yes | — | Qdrant Cloud cluster URL |
+| `QDRANT_API_KEY` | Yes | — | Qdrant Cloud API key |
+| `QDRANT_COLLECTION` | Yes | `land_act` | Qdrant collection name (384-dim Cosine) |
+| `LLM_PROVIDER` | Yes | `groq` | LLM provider identifier |
+| `GROQ_API_KEY` | Yes | — | Groq API key |
+| `GROQ_MODEL` | No | `llama-3.3-70b-versatile` | Groq chat completion model |
+| `EMBEDDING_MODEL_NAME` | No | `BAAI/bge-small-en-v1.5` | Must match Qdrant vector dimensions (384) |
+| `CORS_ORIGINS` | Yes (prod) | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed origins (no `*` in prod) |
+| `CORS_ORIGIN_REGEX` | No | — | Optional regex for Vercel preview URLs (e.g. `https://.*\.vercel\.app`) |
+| `LOG_LEVEL` | No | `INFO` | Logging level |
+| `DEBUG` | No | `false` | Adds timing/prompt metrics to `/api/v1/ask` |
+| `TESSERACT_PATH` | No | Auto-detected | Optional explicit path to `tesseract` binary |
+
+### Frontend (`frontend/.env.local` / Vercel)
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `VITE_API_BASE_URL` | Yes (prod) | `http://localhost:8000` (dev only) | Render backend base URL (e.g. `https://mira-backend.onrender.com`) |
 
 ---
 
-## 🧪 Running Verification Tests
-To run unit and integration tests, move to the `backend` folder and run:
+## Qdrant Cloud Setup
+
+1. Create a cluster in **Qdrant Cloud** and note your cluster URL and API key.
+2. Verify your collection (`land_act`) uses **384-dimensional Cosine vectors** matching `BAAI/bge-small-en-v1.5`.
+3. If your Qdrant Cloud collection is empty and needs to be seeded from the precomputed embeddings in `backend/knowledge_base/processed/embeddings.pkl`, run:
+
 ```bash
-python -m unittest discover -s tests
+cd backend
+python knowledge_base/scripts/upload_qdrant.py
+```
+
+Pass `--recreate` only if you intentionally want to rebuild an incompatible collection. Do not recreate an existing production collection unnecessarily.
+
+---
+
+## Groq API Configuration
+
+1. Generate an API key at [Groq Console](https://console.groq.com/keys).
+2. Set `GROQ_API_KEY` and `GROQ_MODEL=llama-3.3-70b-versatile` in `backend/.env` (locally) or Render environment variables (production).
+3. Verify connectivity via `GET /health/llm` or `GET /health`.
+
+---
+
+## Render Deployment (Backend)
+
+A blueprint is included at [`render.yaml`](render.yaml), or configure a Web Service manually in Render:
+
+- **Root Directory:** `backend`
+- **Runtime:** Python 3
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- **Health Check Path:** `/health`
+- **Environment Variables:** Add `ENVIRONMENT=production`, `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION=land_act`, `LLM_PROVIDER=groq`, `GROQ_API_KEY`, `GROQ_MODEL=llama-3.3-70b-versatile`, `EMBEDDING_MODEL_NAME=BAAI/bge-small-en-v1.5`, `CORS_ORIGINS=https://your-vercel-domain.vercel.app`, and optionally `CORS_ORIGIN_REGEX=https://.*\.vercel\.app`.
+
+---
+
+## Vercel Deployment (Frontend)
+
+1. Import the repository into Vercel and set **Root Directory** to `frontend`.
+2. **Framework Preset:** Vite (`npm run build`, output directory `dist`).
+3. [`frontend/vercel.json`](frontend/vercel.json) handles SPA fallback routing to `index.html`.
+4. Add environment variable:
+   - `VITE_API_BASE_URL=https://your-render-backend.onrender.com`
+5. Deploy and verify `CORS_ORIGINS` on Render includes the deployed Vercel URL.
+
+---
+
+## CORS Configuration
+
+FastAPI CORS in `backend/app/main.py` enforces explicit origins (`allow_credentials=False`, `allow_origins` parsed from `CORS_ORIGINS`, plus optional `CORS_ORIGIN_REGEX`). Wildcard `*` is never combined with credentials, and preflight `OPTIONS` requests are explicitly enabled.
+
+---
+
+## API Endpoints
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/` | Root service status |
+| `GET` | `/health` | Combined API, Qdrant Cloud, and Groq configuration health check |
+| `GET` | `/health/llm` | Live Groq completion connectivity check |
+| `POST` | `/api/v1/chat/` | Unified RAG legal assistant endpoint (supports `history`, `top_k`, `legal_category`, `language`) |
+| `POST` | `/api/v1/ask` | Unified RAG legal Q&A endpoint sharing the same pipeline as `/api/v1/chat/` |
+| `POST` | `/api/v1/upload/` | Upload PDF/image for Tesseract OCR, document integrity score, and Groq summary |
+| `GET` | `/api/v1/legal/sections` | List/filter Lands Act sections |
+| `GET` | `/api/v1/legal/sections/{section_number}` | Retrieve a specific section |
+| `GET` | `/api/v1/legal/categories` | List legal categories |
+| `GET` | `/api/v1/legal/search` | Keyword search over `land_act.json` |
+| `POST` | `/api/v1/legal/citations/verify` | Verify section citations |
+| `GET` | `/api/v1/advisor/` | List/filter fictional demonstration advisor profiles |
+| `POST` | `/api/v1/advisor/rights-and-duties` | Role-based rights & responsibilities summary |
+| `POST` | `/api/v1/advisor/procedure-roadmap` | Procedure steps and document checklist |
+| `POST` | `/api/v1/voice/query` | Voice-friendly concise RAG response |
+
+---
+
+## Running Tests
+
+### Backend Tests
+
+```bash
+cd backend
+python -m pytest -v
+```
+
+*(If `pytest` is not installed in your environment, test functions can be executed directly with Python or after `pip install pytest`.)*
+
+### Frontend Production Build
+
+```bash
+cd frontend
+npm run build
 ```
 
 ---
 
-## 🔮 Future Improvements
-* **Local Offline Translation**: Support offline translations for scenarios with no internet connectivity.
-* **Handwritten OCR Recognition**: Integrate advanced models to recognize hand-drafted Nepali deeds common in rural registries.
-* **Real-time Audio Input**: Support microphone speech-to-text queries directly from the chat interface.
+## Troubleshooting
+
+- **CORS error in browser:** Verify `CORS_ORIGINS` on Render matches your exact Vercel URL (`https://...`, no trailing slash). Use `CORS_ORIGIN_REGEX=https://.*\.vercel\.app` for preview deployments.
+- **Qdrant 503 error in production:** Confirm `QDRANT_URL`, `QDRANT_API_KEY`, and `QDRANT_COLLECTION` are set in Render and that the `land_act` collection exists with 384-dim Cosine vectors.
+- **Groq errors / rate limits:** Check `GROQ_API_KEY` and `/health/llm`.
+- **OCR unavailable on Linux/Render:** Ensure the `tesseract-ocr` system package is installed in the container/OS if OCR uploads are required in production.
+- **Slow first request on Render:** Render free/starter instances spin down when idle, and `BAAI/bge-small-en-v1.5` loads on first embedding call.
 
 ---
 
-## 👥 Team / Contributors
-Built for the CodeFest Hackathon:
-Team Soil Avengers
-* **Nitu Kumari Purbey**
-* **Rebika Parajuli**
-* **Anjal Poudel**
+## Demo Legal Advisor Disclaimer
+
+> **Demo Profiles – These profiles are fictional and provided for demonstration purposes only. They do not represent real or verified legal professionals.**
+
+MIRA provides educational legal information and procedural guidance only. It does not replace licensed advocates, courts, or official government authorities.
 
 ---
 
-## 📚 Acknowledgments & References
-* **Nepal Law Commission**: Baseline publisher of Nepalese legal documents.
-* **Lands Act, 2021 (1964)**: Reference legislation for our retrieval dataset.
-* **Constitution of Nepal**: Reference source for mapping rights protections.
+## Known Limitations
+
+- The RAG knowledge base currently indexes Nepal's **Lands Act, 2021 (1964)** (56 sections in `land_act.json` / `land_act` collection).
+- Chat conversation history is stored in client session state (not persisted in PostgreSQL).
+- PostgreSQL persistence (`query_logs` / `document_uploads`) is optional and skipped if no database instance is configured.
+- Tesseract OCR on hosted Render Python native runtimes requires `tesseract-ocr` to be available in the runtime environment (or a Docker image with Tesseract installed).
+- Live Render, Vercel, Qdrant Cloud, and Groq production integration requires valid live credentials and deployed services.

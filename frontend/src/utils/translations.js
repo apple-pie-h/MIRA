@@ -13,7 +13,7 @@ export const translations = {
     lightMode: "Light Mode",
     welcomeTitle: "Welcome to MIRA",
     welcomeHeader: "Namaste, Legal Citizen",
-    welcomeDesc: "Upload civic deeds, notices, or contracts to simplify them, query the Land Law RAG Assistant, or consult certified local advocates.",
+    welcomeDesc: "Upload civic deeds, notices, or contracts to simplify them, query the Land Law RAG Assistant, or explore demo legal advisor profiles.",
     uploadPdfBtn: "Upload PDF",
     askAssistantBtn: "Ask AI Assistant",
     
@@ -30,8 +30,8 @@ export const translations = {
     statSystemLogs: "System Logs",
     statConnection: "Connection",
     statSecure: "Secure",
-    statMarketplace: "Marketplace",
-    statAdvisorsCount: "10 Advisors",
+    statMarketplace: "Demo Directory",
+    statAdvisorsCount: "10 Demo Profiles",
     statTitleRecent: "Recent Activity Log",
 
     // Common action keywords
@@ -67,8 +67,8 @@ export const translations = {
     servicePremiumDoc: "Premium editable agreement (Word/PDF)",
 
     // Legal Advisors Filter Panel
-    advisorsTitle: "Local Legal Advisors",
-    advisorsDesc: "Consult certified legal professionals and land advocates verified in Nepal's districts.",
+    advisorsTitle: "Demo Legal Advisors Directory",
+    advisorsDesc: "Sample fictional profiles demonstrating district, language, and specialization filtering in Nepal.",
     filterDistrict: "All Districts",
     filterLanguage: "All Languages",
     filterMode: "All Consultation Modes",
@@ -111,7 +111,7 @@ export const translations = {
     lightMode: "लाइट मोड",
     welcomeTitle: "महिरामा स्वागत छ",
     welcomeHeader: "नमस्ते, कानून सचेत नागरिक",
-    welcomeDesc: "नागरिक लिखत, सूचना वा सम्झौताहरू सरलीकरण गर्न अपलोड गर्नुहोस्, भूमि कानून RAG सहायकलाई सोध्नुहोस्, वा प्रमाणित कानूनी सल्लाहकारहरूसँग परामर्श गर्नुहोस्।",
+    welcomeDesc: "नागरिक लिखत, सूचना वा सम्झौताहरू सरलीकरण गर्न अपलोड गर्नुहोस्, भूमि कानून RAG सहायकलाई सोध्नुहोस्, वा नमूना सल्लाहकार प्रोफाइलहरू हेर्नुहोस्।",
     uploadPdfBtn: "कागजात अपलोड गर्नुहोस्",
     askAssistantBtn: "AI सहायकसँग सोध्नुहोस्",
 
@@ -128,8 +128,8 @@ export const translations = {
     statSystemLogs: "प्रणाली लगहरू",
     statConnection: "जडान स्थिति",
     statSecure: "सुरक्षित",
-    statMarketplace: "बजार",
-    statAdvisorsCount: "१० सल्लाहकारहरू",
+    statMarketplace: "डेमो निर्देशिका",
+    statAdvisorsCount: "१० डेमो प्रोफाइल",
     statTitleRecent: "हालैको गतिविधि लग",
 
     // Common action keywords
@@ -165,8 +165,8 @@ export const translations = {
     servicePremiumDoc: "प्रिमियम सम्पादन योग्य सम्झौता (वर्ड/पीडीएफ)",
 
     // Legal Advisors Filter Panel
-    advisorsTitle: "स्थानीय कानूनी सल्लाहकारहरू",
-    advisorsDesc: "नेपालका जिल्लाहरूमा प्रमाणित भएका कानूनी पेशेवरहरू र भूमि अधिवक्ताहरूसँग परामर्श गर्नुहोस्।",
+    advisorsTitle: "डेमो कानूनी सल्लाहकार निर्देशिका",
+    advisorsDesc: "नेपालका जिल्ला, भाषा र विशेषज्ञता अनुसार फिल्टर गर्ने काल्पनिक नमूना प्रोफाइलहरू।",
     filterDistrict: "सबै जिल्लाहरू",
     filterLanguage: "सबै भाषाहरू",
     filterMode: "सबै परामर्श विधिहरू",

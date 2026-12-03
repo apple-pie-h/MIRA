@@ -5,7 +5,7 @@ LLM Generation Service providing provider-agnostic completions integration with 
 import os
 import json
 import httpx
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from abc import ABC, abstractmethod
 from app.core.config import settings
 from app.core.logging import logger
@@ -17,7 +17,15 @@ class BaseLLMProvider(ABC):
     """
 
     @abstractmethod
-    async def generate(self, system_prompt: str, user_prompt: str, raise_on_error: bool = False) -> str:
+    async def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        raise_on_error: bool = False,
+        history: Optional[List[Dict[str, str]]] = None,
+        temperature: float = 0.2,
+        max_tokens: int = 1200,
+    ) -> str:
         """Generates completions response."""
         pass
 
@@ -32,24 +40,38 @@ class GroqProvider(BaseLLMProvider):
         self.model = model
         self.url = "https://api.groq.com/openai/v1/chat/completions"
 
-    async def generate(self, system_prompt: str, user_prompt: str, raise_on_error: bool = False) -> str:
+    async def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        raise_on_error: bool = False,
+        history: Optional[List[Dict[str, str]]] = None,
+        temperature: float = 0.2,
+        max_tokens: int = 1200,
+    ) -> str:
         headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {self.api_key}"
         }
+        messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
+        if history:
+            for item in history[-10:]:
+                role = item.get("role")
+                content = (item.get("content") or "").strip()
+                if role in {"user", "assistant"} and content:
+                    messages.append({"role": role, "content": content})
+        messages.append({"role": "user", "content": user_prompt})
+
         payload = {
             "model": self.model,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt}
-            ],
-            "temperature": 0.2
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
         }
 
         # Outgoing request logging
         logger.info("Outgoing Groq request")
-        logger.info(f"Model: {self.model}")
-        logger.info("Temperature: 0.2")
+        logger.info(f"Model: {self.model} | Temperature: {temperature} | Messages: {len(messages)}")
 
         import time
         start_time = time.time()
@@ -57,15 +79,12 @@ class GroqProvider(BaseLLMProvider):
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
                 resp = await client.post(self.url, json=payload, headers=headers)
-                
-                if raise_on_error:
-                    resp.raise_for_status()
 
                 if resp.status_code == 200:
                     data = resp.json()
                     latency = time.time() - start_time
                     content = data["choices"][0]["message"]["content"]
-                    
+
                     usage = data.get("usage", {})
                     tokens_log = f" | Tokens: {usage.get('total_tokens')}" if "total_tokens" in usage else ""
 
@@ -73,17 +92,15 @@ class GroqProvider(BaseLLMProvider):
                     logger.info(f"Latency: {latency:.2f}s{tokens_log}")
                     return content
                 else:
-                    import traceback
-                    logger.error(f"HTTP Status: {resp.status_code}")
-                    logger.error(f"Response Body: {resp.text}")
-                    logger.error(f"Traceback: {traceback.format_exc()}")
+                    logger.error(f"Groq HTTP Status: {resp.status_code}")
                     if raise_on_error:
-                        raise RuntimeError(f"Groq API returned status code {resp.status_code}: {resp.text}")
+                        if resp.status_code == 429:
+                            raise RuntimeError("Groq API rate limit exceeded (HTTP 429). Please retry shortly.")
+                        if resp.status_code in {401, 403}:
+                            raise RuntimeError("Groq API authentication failed. Please check GROQ_API_KEY configuration.")
+                        raise RuntimeError(f"Groq API returned HTTP {resp.status_code}.")
         except Exception as e:
-            import traceback
-            logger.error("HTTP Status: N/A")
-            logger.error(f"Response Body: {str(e)}")
-            logger.error(f"Traceback: {traceback.format_exc()}")
+            logger.error(f"Groq API error: {type(e).__name__}: {str(e)}")
             if raise_on_error:
                 raise e
         return ""
@@ -95,8 +112,11 @@ class LLMService:
     """
 
     def __init__(self):
-        self.api_key = settings.GROQ_API_KEY or os.getenv("GROQ_API_KEY")
-        self.model = settings.GROQ_MODEL or "llama-3.3-70b-versatile"
+        raw_key = settings.GROQ_API_KEY or os.getenv("GROQ_API_KEY")
+        if raw_key and ("your_groq" in raw_key.lower() or "placeholder" in raw_key.lower()):
+            raw_key = None
+        self.api_key = raw_key
+        self.model = settings.effective_groq_model
         self.provider_name = settings.LLM_PROVIDER
 
         if self.provider_name == "groq" and self.api_key:
@@ -104,15 +124,33 @@ class LLMService:
         else:
             self.provider = None
 
-    async def generate_response(self, system_prompt: str, user_prompt: str, raise_on_error: bool = False) -> str:
+    async def generate_response(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        raise_on_error: bool = False,
+        history: Optional[List[Dict[str, str]]] = None,
+        temperature: float = 0.2,
+        max_tokens: int = 1200,
+    ) -> str:
         if self.provider:
             try:
-                res = await self.provider.generate(system_prompt, user_prompt, raise_on_error)
+                res = await self.provider.generate(
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    raise_on_error=raise_on_error,
+                    history=history,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                )
                 if res:
                     return res
             except Exception as e:
                 if raise_on_error:
                     raise e
+
+        if raise_on_error:
+            raise RuntimeError("Groq LLM provider is not configured (missing GROQ_API_KEY).")
 
         logger.info("Using deterministic context-grounded response generator.")
         return self._synthesize_fallback(system_prompt, user_prompt)
@@ -241,7 +279,9 @@ async def verify_groq_connection() -> bool:
     from app.core.logging import logger
 
     api_key = settings.GROQ_API_KEY or os.getenv("GROQ_API_KEY")
-    model = settings.GROQ_MODEL or "llama-3.3-70b-versatile"
+    if api_key and ("your_groq" in api_key.lower() or "placeholder" in api_key.lower()):
+        api_key = None
+    model = settings.effective_groq_model
 
     if not api_key:
         try:

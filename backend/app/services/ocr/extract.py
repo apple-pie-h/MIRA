@@ -51,27 +51,9 @@ _tesseract_resolved_path: Optional[str] = None
 _searched_locations: List[str] = []
 
 def ensure_tesseract_path_in_env() -> None:
-    """If .env does not contain TESSERACT_PATH, generate it automatically with comments."""
-    env_paths = [
-        os.path.abspath(".env"),
-        os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env")),
-    ]
-    for env_path in env_paths:
-        if os.path.exists(env_path):
-            try:
-                with open(env_path, "r", encoding="utf-8") as f:
-                    content = f.read()
-                if "TESSERACT_PATH" not in content:
-                    logger.info("TESSERACT_PATH not found in .env. Automatically generating it with comments.")
-                    with open(env_path, "a", encoding="utf-8") as f:
-                        f.write(
-                            "\n# TESSERACT_PATH configuration (Auto-generated)\n"
-                            "# Uncomment and edit if Tesseract is not in your system PATH\n"
-                            "# TESSERACT_PATH=/usr/bin/tesseract\n"
-                        )
-                    break
-            except Exception as e:
-                logger.warning(f"Failed to auto-update .env with TESSERACT_PATH at {env_path}: {e}")
+    """Logs a hint if TESSERACT_PATH is not configured in development without mutating .env."""
+    if not settings.TESSERACT_PATH and not os.getenv("TESSERACT_PATH"):
+        logger.debug("TESSERACT_PATH is not explicitly set; auto-detecting Tesseract on system PATH.")
 
 def get_tesseract_path() -> Optional[str]:
     """
