@@ -15,16 +15,16 @@ MIRA is an AI-powered legal information assistant for citizens of Nepal. It uses
 7. [Prerequisites](#prerequisites)
 8. [Local Development Setup](#local-development-setup)
 9. [Environment Variable Configuration](#environment-variable-configuration)
-10. [Qdrant Cloud Setup](#qdrant-cloud-setup)
-11. [Groq API Configuration](#groq-api-configuration)
-12. [Render Deployment (Backend)](#render-deployment-backend)
-13. [Vercel Deployment (Frontend)](#vercel-deployment-frontend)
-14. [CORS Configuration](#cors-configuration)
-15. [API Endpoints](#api-endpoints)
-16. [Running Tests](#running-tests)
-17. [Troubleshooting](#troubleshooting)
-18. [Demo Legal Advisor Disclaimer](#demo-legal-advisor-disclaimer)
-19. [Known Limitations](#known-limitations)
+10. [Deployment Guide](#deployment-guide)
+11. [CORS Configuration](#cors-configuration)
+12. [API Endpoints](#api-endpoints)
+13. [Running Tests](#running-tests)
+14. [Troubleshooting](#troubleshooting)
+15. [Demo Legal Advisor Disclaimer](#demo-legal-advisor-disclaimer)
+16. [Known Limitations](#known-limitations)
+17. [🔮 Future Improvements](#-future-improvements)
+18. [👥 Team--contributors](#-team--contributors)
+19. [📚 Acknowledgments--references](#-acknowledgments--references)
 
 ---
 
@@ -66,7 +66,7 @@ MIRA bridges the gap between dense Nepalese statutory language and everyday citi
 | **Backend** | Python 3.10+, FastAPI, Uvicorn, Pydantic v2 / pydantic-settings, HTTPX |
 | **Vector Database** | Qdrant Cloud (`qdrant-client`, 384-dim Cosine vectors, `land_act` collection) |
 | **Embeddings** | Sentence Transformers (`BAAI/bge-small-en-v1.5`, 384 dimensions) |
-| **LLM Provider** | Groq REST API (`llama-3.3-70b-versatile`) |
+| **LLM Provider** | Groq REST API (`openai/gpt-oss-120b`) |
 | **OCR & PDF** | Tesseract OCR (`pytesseract`), Pillow, `pdf2image`, PyMuPDF (`pymupdf`) |
 | **Hosting** | Vercel (Frontend), Render (Backend) |
 
@@ -80,7 +80,7 @@ flowchart LR
     Vercel -->|"HTTPS JSON (VITE_API_BASE_URL + CORS)"| Render["Render (FastAPI + Uvicorn)"]
     Render -->|"Encode Query (BAAI/bge-small-en-v1.5, 384d)"| Emb["SentenceTransformer Model"]
     Render -->|"Vector Search (QDRANT_URL + QDRANT_API_KEY)"| Qdrant["Qdrant Cloud (Collection: land_act)"]
-    Render -->|"System Prompt + History + Retrieved Sections"| Groq["Groq API (llama-3.3-70b-versatile)"]
+    Render -->|"System Prompt + History + Retrieved Sections"| Groq["Groq API (openai/gpt-oss-120b)"]
     Render -->|"Tesseract + PyMuPDF"| OCR["OCR Document Processor"]
     Groq --> Render
     Qdrant --> Render
@@ -208,7 +208,7 @@ MIRA/
 ## Prerequisites
 
 - **Python 3.10+**
-- **Node.js 18+** and **npm**
+- **Node.js 20.19+** (or 22.12+) and **npm**, as required by Vite 8
 - **Qdrant Cloud** cluster (`QDRANT_URL` and `QDRANT_API_KEY`)
 - **Groq API Key** (`GROQ_API_KEY`)
 - **Tesseract OCR** (required for document OCR uploads; see `backend/README.md` for OS-specific installation)
@@ -224,7 +224,7 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env        # Edit .env with your Qdrant Cloud & Groq keys
+cp -n .env.example .env     # Creates .env only if it does not already exist
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -249,19 +249,22 @@ Open `http://localhost:5173` in your browser.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
+| `PROJECT_NAME` | No | `MIRA - Making Information Readable & Accessible` | Backend service/OpenAPI display name |
 | `ENVIRONMENT` | Yes (prod) | `development` | Set to `production` on Render |
 | `QDRANT_URL` | Yes | — | Qdrant Cloud cluster URL |
 | `QDRANT_API_KEY` | Yes | — | Qdrant Cloud API key |
 | `QDRANT_COLLECTION` | Yes | `land_act` | Qdrant collection name (384-dim Cosine) |
 | `LLM_PROVIDER` | Yes | `groq` | LLM provider identifier |
 | `GROQ_API_KEY` | Yes | — | Groq API key |
-| `GROQ_MODEL` | No | `llama-3.3-70b-versatile` | Groq chat completion model |
+| `GROQ_MODEL` | Yes (prod) | — | Current Groq chat completion model (set to `openai/gpt-oss-120b`) |
 | `EMBEDDING_MODEL_NAME` | No | `BAAI/bge-small-en-v1.5` | Must match Qdrant vector dimensions (384) |
 | `CORS_ORIGINS` | Yes (prod) | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed origins (no `*` in prod) |
 | `CORS_ORIGIN_REGEX` | No | — | Optional regex for Vercel preview URLs (e.g. `https://.*\.vercel\.app`) |
 | `LOG_LEVEL` | No | `INFO` | Logging level |
 | `DEBUG` | No | `false` | Adds timing/prompt metrics to `/api/v1/ask` |
 | `TESSERACT_PATH` | No | Auto-detected | Optional explicit path to `tesseract` binary |
+| `DATABASE_URL` | No | Local PostgreSQL URL | Optional persistence; not needed for RAG/chat |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT` | No | Local host / `mira_db`; password unset | Used only when configuring optional PostgreSQL persistence |
 
 ### Frontend (`frontend/.env.local` / Vercel)
 
@@ -271,50 +274,64 @@ Open `http://localhost:5173` in your browser.
 
 ---
 
-## Qdrant Cloud Setup
+## Deployment Guide
 
-1. Create a cluster in **Qdrant Cloud** and note your cluster URL and API key.
-2. Verify your collection (`land_act`) uses **384-dimensional Cosine vectors** matching `BAAI/bge-small-en-v1.5`.
-3. If your Qdrant Cloud collection is empty and needs to be seeded from the precomputed embeddings in `backend/knowledge_base/processed/embeddings.pkl`, run:
+The application code and Render/Vercel settings are prepared, but the accounts, credentials, and deployments must be configured manually. Follow these steps in order.
+
+### 1. Groq
+
+Retrieve or create a key at [Groq Console](https://console.groq.com/keys). Keep it in a password manager; do not commit it or put it in Vercel. Use `GROQ_MODEL=openai/gpt-oss-120b`. Groq documents this model in its [model catalog](https://console.groq.com/docs/models); its [deprecation list](https://console.groq.com/docs/deprecations) shows `llama-3.3-70b-versatile` retired on August 16, 2026. Set `GROQ_API_KEY` and `GROQ_MODEL` in Render and verify live access at `/health/llm` after deployment.
+
+### 2. Qdrant Cloud
+
+Create a Qdrant Cloud account and cluster. Copy the cluster HTTPS URL and API key; these become `QDRANT_URL` and `QDRANT_API_KEY` in Render. The collection must be `land_act`, with one unnamed dense vector, **384 dimensions**, and **Cosine** distance, matching `BAAI/bge-small-en-v1.5`.
+
+To index the committed legal dataset, install the backend requirements, set those variables in a local `backend/.env`, then run from the backend directory:
 
 ```bash
 cd backend
 python knowledge_base/scripts/upload_qdrant.py
 ```
 
-Pass `--recreate` only if you intentionally want to rebuild an incompatible collection. Do not recreate an existing production collection unnecessarily.
+The script creates the collection only if it is missing, validates an existing collection, and refuses to overwrite a populated one by default. After inspecting the collection, pass `--upsert-existing` only when intentionally upserting the dataset’s deterministic point IDs. It never recreates or deletes a collection. If the precomputed embeddings are absent, `python knowledge_base/scripts/create_embeddings.py` generates them and downloads the embedding model.
 
----
+### 3. Render backend
 
-## Groq API Configuration
+Connect the repository to Render and create a Blueprint using [`render.yaml`](render.yaml). It selects `backend` as root and uses the Dockerfile there. Docker is needed because Render’s documented native Python runtime does not include Tesseract, Nepali trained data, or Poppler. The Docker image installs Tesseract (`eng` + `nep`) and Poppler for `pdf2image`; PyMuPDF remains the PDF rendering fallback.
 
-1. Generate an API key at [Groq Console](https://console.groq.com/keys).
-2. Set `GROQ_API_KEY` and `GROQ_MODEL=llama-3.3-70b-versatile` in `backend/.env` (locally) or Render environment variables (production).
-3. Verify connectivity via `GET /health/llm` or `GET /health`.
+The image starts Uvicorn on Render’s `$PORT` (defaulting to `10000`), equivalent to `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. The health check is `/health`. In Render’s environment settings add:
 
----
+| Variable | Value | Secret? |
+| --- | --- | --- |
+| `GROQ_API_KEY` | Your Groq key | Yes |
+| `QDRANT_URL` | Cluster HTTPS URL | No |
+| `QDRANT_API_KEY` | Cluster API key | Yes |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | No |
+| `LLM_PROVIDER` | `groq` | No |
+| `QDRANT_COLLECTION` | `land_act` | No |
+| `EMBEDDING_MODEL_NAME` | `BAAI/bge-small-en-v1.5` | No |
+| `ENVIRONMENT` | `production` | No |
+| `CORS_ORIGINS` | Your exact Vercel HTTPS origin | No |
+| `OCR_LANGUAGES` | `eng+nep` | No |
+| `LOG_LEVEL` | `INFO` (optional) | No |
 
-## Render Deployment (Backend)
+Deploy after setting the required values. `/health` reports Qdrant connectivity/compatibility and configuration status; an otherwise compatible but empty collection is reported as `empty_collection` and degrades health. `/health/llm` makes a live Groq request. Neither endpoint returns API keys.
 
-A blueprint is included at [`render.yaml`](render.yaml), or configure a Web Service manually in Render:
+### 4. Vercel frontend
 
-- **Root Directory:** `backend`
-- **Runtime:** Python 3
-- **Build Command:** `pip install -r requirements.txt`
-- **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-- **Health Check Path:** `/health`
-- **Environment Variables:** Add `ENVIRONMENT=production`, `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION=land_act`, `LLM_PROVIDER=groq`, `GROQ_API_KEY`, `GROQ_MODEL=llama-3.3-70b-versatile`, `EMBEDDING_MODEL_NAME=BAAI/bge-small-en-v1.5`, `CORS_ORIGINS=https://your-vercel-domain.vercel.app`, and optionally `CORS_ORIGIN_REGEX=https://.*\.vercel\.app`.
+Import the same GitHub repository in Vercel and set **Root Directory** to `frontend`. Use the Vite build command `npm run build` and output directory `dist`; [`frontend/vercel.json`](frontend/vercel.json) provides SPA routing. Add only:
 
----
+```text
+VITE_API_BASE_URL=https://<your-render-service>.onrender.com
+```
 
-## Vercel Deployment (Frontend)
+Deploy and note the production HTTPS domain. Vite embeds this value at build time, so redeploy after changing it. Never add Groq or Qdrant credentials to Vercel.
 
-1. Import the repository into Vercel and set **Root Directory** to `frontend`.
-2. **Framework Preset:** Vite (`npm run build`, output directory `dist`).
-3. [`frontend/vercel.json`](frontend/vercel.json) handles SPA fallback routing to `index.html`.
-4. Add environment variable:
-   - `VITE_API_BASE_URL=https://your-render-backend.onrender.com`
-5. Deploy and verify `CORS_ORIGINS` on Render includes the deployed Vercel URL.
+### 5. CORS and end-to-end checks
+
+Set Render’s `CORS_ORIGINS` to the exact Vercel origin (for example `https://mira-example.vercel.app`, without a trailing slash), then redeploy/restart Render. Add `CORS_ORIGIN_REGEX=https://.*\.vercel\.app` in Render only if preview domains also need access.
+
+Open `https://<your-render-service>.onrender.com/health` and `/health/llm`, then use the Vercel site to test English and Nepali chat, retrieval citations, and a document upload. Check browser network requests, CORS errors, and Render logs. OCR requires the configured Tesseract executable and both trained-data packages; the Dockerfile and `OCR_LANGUAGES` setting provide these in the Render image.
 
 ---
 
@@ -364,6 +381,13 @@ cd frontend
 npm run build
 ```
 
+### Frontend Lint
+
+```bash
+cd frontend
+npm run lint
+```
+
 ---
 
 ## Troubleshooting
@@ -373,6 +397,7 @@ npm run build
 - **Groq errors / rate limits:** Check `GROQ_API_KEY` and `/health/llm`.
 - **OCR unavailable on Linux/Render:** Ensure the `tesseract-ocr` system package is installed in the container/OS if OCR uploads are required in production.
 - **Slow first request on Render:** Render free/starter instances spin down when idle, and `BAAI/bge-small-en-v1.5` loads on first embedding call.
+- **Qdrant reports incompatible configuration:** Confirm the collection has 384-dimensional Cosine vectors. Do not delete/recreate a populated collection to silence the warning; plan and validate any migration separately.
 
 ---
 
@@ -388,6 +413,29 @@ MIRA provides educational legal information and procedural guidance only. It doe
 
 - The RAG knowledge base currently indexes Nepal's **Lands Act, 2021 (1964)** (56 sections in `land_act.json` / `land_act` collection).
 - Chat conversation history is stored in client session state (not persisted in PostgreSQL).
-- PostgreSQL persistence (`query_logs` / `document_uploads`) is optional and skipped if no database instance is configured.
-- Tesseract OCR on hosted Render Python native runtimes requires `tesseract-ocr` to be available in the runtime environment (or a Docker image with Tesseract installed).
+- PostgreSQL persistence (`query_logs` / `document_uploads`) is optional; the application logs a warning if the configured database URL is unreachable.
+- Nepali OCR requires the Nepali Tesseract trained data; the provided Render Docker image installs it and the English trained data.
 - Live Render, Vercel, Qdrant Cloud, and Groq production integration requires valid live credentials and deployed services.
+- [`backend/knowledge_base/processed/metadata.json`](backend/knowledge_base/processed/metadata.json) retains its original `created_by` attribution as historical provenance; the active knowledge-base build script now writes MIRA attribution for future builds.
+
+## 🔮 Future Improvements
+
+- **Local Offline Translation**: Support offline translations for scenarios with no internet connectivity.
+- **Handwritten OCR Recognition**: Integrate advanced models to recognize hand-drafted Nepali deeds common in rural registries.
+- **Real-time Audio Input**: Support microphone speech-to-text queries directly from the chat interface.
+
+## 👥 Team / Contributors
+
+Built for the CodeFest Hackathon:
+
+Team Soil Avengers
+
+- **Nitu Kumari Purbey**
+- **Rebika Parajuli**
+- **Anjal Poudel**
+
+## 📚 Acknowledgments & References
+
+- **Nepal Law Commission**: Baseline publisher of Nepalese legal documents.
+- **Lands Act, 2021 (1964)**: Reference legislation for our retrieval dataset.
+- **Constitution of Nepal**: Reference source for mapping rights protections.

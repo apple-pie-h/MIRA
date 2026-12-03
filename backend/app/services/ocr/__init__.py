@@ -1,5 +1,5 @@
 """
-OCR Service package for BhumiSetu document processing.
+OCR service package for MIRA document processing.
 """
 
 from app.services.ocr.extract import extract_text, OCRExtractor

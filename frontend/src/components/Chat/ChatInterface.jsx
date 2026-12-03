@@ -159,8 +159,8 @@ export default function ChatInterface({ onNewAnalysis, lang = "en" }) {
                 {!isUser && !msg.error && msg.debugInfo && (
                   <div className="text-[10px] text-stone-400 dark:text-stone-500 pl-2">
                     {lang === "en"
-                      ? `Response generated via Groq (${msg.debugInfo.model || "llama-3.3-70b-versatile"})`
-                      : `प्रतिक्रिया Groq (${msg.debugInfo.model || "llama-3.3-70b-versatile"}) मार्फत सिर्जना गरियो`}
+                      ? `Response generated via Groq (${msg.debugInfo.model || "openai/gpt-oss-120b"})`
+                      : `प्रतिक्रिया Groq (${msg.debugInfo.model || "openai/gpt-oss-120b"}) मार्फत सिर्जना गरियो`}
                   </div>
                 )}
               </div>

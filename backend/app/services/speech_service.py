@@ -32,7 +32,7 @@ class SpeechService:
         # Simplify text for clear speech synthesis
         voice_friendly_text = chat_response.answer
         if len(voice_friendly_text) > 350:
-            voice_friendly_text = voice_friendly_text[:350] + "... Please check BhumiSetu app for full details."
+            voice_friendly_text = voice_friendly_text[:350] + "... Please check the MIRA app for full details."
 
         return {
             "query_text": query_text,

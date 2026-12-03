@@ -100,12 +100,26 @@ def check_qdrant_health() -> Dict[str, Any]:
         vectors_cfg = getattr(getattr(info, "config", None), "params", None)
         vectors_params = getattr(vectors_cfg, "vectors", None)
 
+        named_vectors = isinstance(vectors_params, dict)
         vec_size = getattr(vectors_params, "size", None)
         distance = str(getattr(vectors_params, "distance", "")) if vectors_params else None
         points_count = getattr(info, "points_count", None)
-        dimension_match = (vec_size == VECTOR_SIZE) if vec_size is not None else None
+        dimension_match = False if named_vectors else (vec_size == VECTOR_SIZE) if vec_size is not None else None
+        distance_match = False if named_vectors else (distance == str(Distance.COSINE)) if distance is not None else None
+        compatibility = (
+            dimension_match and distance_match
+            if dimension_match is not None and distance_match is not None
+            else None
+        )
 
-        status = "connected" if dimension_match is not False else "dimension_mismatch"
+        if compatibility is True and points_count == 0:
+            status = "empty_collection"
+        elif compatibility is True:
+            status = "connected"
+        elif compatibility is False:
+            status = "incompatible"
+        else:
+            status = "configuration_unknown"
         return {
             "status": status,
             "collection": collection_name,
@@ -114,7 +128,7 @@ def check_qdrant_health() -> Dict[str, Any]:
             "expected_vector_size": VECTOR_SIZE,
             "distance": distance,
             "embedding_model": settings.EMBEDDING_MODEL_NAME,
-            "compatible": dimension_match,
+            "compatible": compatibility,
         }
     except Exception as e:
         return {
@@ -150,13 +164,18 @@ def ensure_collection_exists(client: Optional[QdrantClient] = None) -> None:
     points_count = getattr(info, "points_count", 0)
 
     if vec_size is not None and vec_size != VECTOR_SIZE:
-        logger.error(
+        raise RuntimeError(
             f"Qdrant collection '{collection_name}' vector size mismatch: "
             f"collection has {vec_size}, embedding model '{settings.EMBEDDING_MODEL_NAME}' produces {VECTOR_SIZE}."
         )
     elif distance is not None and distance != Distance.COSINE:
-        logger.warning(
+        raise RuntimeError(
             f"Qdrant collection '{collection_name}' uses distance={distance} (expected Cosine)."
+        )
+    elif isinstance(vectors_params, dict):
+        raise RuntimeError(
+            f"Qdrant collection '{collection_name}' uses named vectors; "
+            "MIRA requires one unnamed dense vector."
         )
     else:
         logger.info(

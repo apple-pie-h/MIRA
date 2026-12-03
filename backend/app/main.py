@@ -1,5 +1,5 @@
 """
-Main FastAPI Application Entrypoint for BhumiSetu AI Land Rights Platform.
+Main FastAPI application entry point for MIRA.
 """
 
 import os
@@ -155,8 +155,13 @@ async def health_check():
     llm_service = get_llm_service()
     qdrant_status = check_qdrant_health()
 
-    llm_configured = bool(llm_service.provider and llm_service.api_key)
-    overall_status = "healthy" if (qdrant_status.get("status") == "connected" and llm_configured) else "degraded"
+    llm_configured = llm_service.configuration_error is None
+    configuration_errors = settings.production_configuration_errors()
+    overall_status = (
+        "healthy"
+        if qdrant_status.get("status") == "connected" and llm_configured and not configuration_errors
+        else "degraded"
+    )
 
     return {
         "status": overall_status,
@@ -167,7 +172,10 @@ async def health_check():
             "provider": llm_service.provider_name,
             "model": llm_service.model,
             "configured": llm_configured,
+            "status": "configured" if llm_configured else "unconfigured",
+            "error": llm_service.configuration_error,
         },
+        "configuration_errors": configuration_errors,
     }
 
 
@@ -183,7 +191,8 @@ async def health_llm():
         return {
             "provider": "groq",
             "model": llm_service.model,
-            "status": "unconfigured"
+            "status": "unconfigured",
+            "error": llm_service.configuration_error,
         }
         
     try:
@@ -197,11 +206,12 @@ async def health_llm():
             "model": llm_service.model,
             "status": "connected"
         }
-    except Exception:
+    except Exception as exc:
         return {
             "provider": "groq",
             "model": llm_service.model,
-            "status": "error"
+            "status": "error",
+            "error": str(exc),
         }
 
 

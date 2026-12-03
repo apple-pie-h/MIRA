@@ -2,7 +2,7 @@ import logging
 from typing import List, Optional
 from app.schemas.advisor_marketplace import LegalAdvisor
 
-logger = logging.getLogger("bhumisetu")
+logger = logging.getLogger("mira")
 
 # Fictional demonstration profiles only — not real or licensed legal professionals.
 DEMO_NOTICE = (

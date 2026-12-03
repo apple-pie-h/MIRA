@@ -1,5 +1,5 @@
 """
-Constants for BhumiSetu AI Land Rights Platform.
+Constants for MIRA, Nepal's AI legal information platform.
 """
 
 ACT_NAME = "Lands Act, 2021 (1964)"

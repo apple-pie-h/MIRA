@@ -66,7 +66,7 @@ class GroqProvider(BaseLLMProvider):
             "model": self.model,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": max_tokens,
+            "max_completion_tokens": max_tokens,
         }
 
         # Outgoing request logging
@@ -112,17 +112,27 @@ class LLMService:
     """
 
     def __init__(self):
-        raw_key = settings.GROQ_API_KEY or os.getenv("GROQ_API_KEY")
+        raw_key = (settings.GROQ_API_KEY or os.getenv("GROQ_API_KEY") or "").strip()
         if raw_key and ("your_groq" in raw_key.lower() or "placeholder" in raw_key.lower()):
             raw_key = None
         self.api_key = raw_key
         self.model = settings.effective_groq_model
-        self.provider_name = settings.LLM_PROVIDER
+        self.provider_name = settings.LLM_PROVIDER.strip().lower()
 
-        if self.provider_name == "groq" and self.api_key:
+        if self.provider_name == "groq" and self.api_key and self.model:
             self.provider = GroqProvider(api_key=self.api_key, model=self.model)
         else:
             self.provider = None
+
+    @property
+    def configuration_error(self) -> Optional[str]:
+        if self.provider_name.strip().lower() != "groq":
+            return "LLM_PROVIDER must be configured as 'groq'."
+        if not self.api_key:
+            return "GROQ_API_KEY is not configured."
+        if not self.model:
+            return "GROQ_MODEL is not configured."
+        return None
 
     async def generate_response(
         self,
@@ -149,8 +159,10 @@ class LLMService:
                 if raise_on_error:
                     raise e
 
+        if self.configuration_error:
+            raise RuntimeError(self.configuration_error)
         if raise_on_error:
-            raise RuntimeError("Groq LLM provider is not configured (missing GROQ_API_KEY).")
+            raise RuntimeError("Groq generation failed.")
 
         logger.info("Using deterministic context-grounded response generator.")
         return self._synthesize_fallback(system_prompt, user_prompt)
@@ -283,7 +295,7 @@ async def verify_groq_connection() -> bool:
         api_key = None
     model = settings.effective_groq_model
 
-    if not api_key:
+    if not api_key or "your_groq" in api_key.lower() or "placeholder" in api_key.lower():
         try:
             print("✗ Groq Connection Failed")
             print("Reason: GROQ_API_KEY is not set.")
@@ -291,6 +303,9 @@ async def verify_groq_connection() -> bool:
             print("[ERR] Groq Connection Failed")
             print("Reason: GROQ_API_KEY is not set.")
         logger.error("Groq connection failed: GROQ_API_KEY not found.")
+        return False
+    if not model:
+        logger.error("Groq connection failed: GROQ_MODEL is not configured.")
         return False
 
     url = "https://api.groq.com/openai/v1/chat/completions"
@@ -324,7 +339,7 @@ async def verify_groq_connection() -> bool:
                 logger.info(f"Groq verified successfully: model={model}, latency={latency:.2f}s")
                 return True
             else:
-                reason = f"HTTP {resp.status_code} - {resp.text}"
+                reason = f"HTTP {resp.status_code}"
                 try:
                     print("✗ Groq Connection Failed")
                     print(f"Reason: {reason}")
